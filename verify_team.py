@@ -71,6 +71,45 @@ class Team(unittest.TestCase):
             data=dict(token=csrf(c), version=a.load(self.cid)["version"], **kwargs),
         )
 
+    def test_assigned_case(self):
+        location = self.writer.post(
+            "/new",
+            data={
+                "token": csrf(self.writer),
+                "name": "Private test",
+                "kind": "Mainboard",
+                "assigned_reviewer": "reviewer",
+            },
+        ).location
+
+        def send(loc):
+            return self.writer.post(
+                loc + "/upload",
+                data={
+                    "token": csrf(self.writer),
+                    "version": a.load(loc.split("/")[-1])["version"],
+                    "classification": "Restricted",
+                    "file": (
+                        io.BytesIO(self.data + b"Lower band,80,test\n"),
+                        "record.csv",
+                    ),
+                },
+            )
+
+        self.assertEqual(send(self.url).status_code, 400)
+        self.assertEqual(send(location).status_code, 302)
+        accounts.set_account("unassigned", "reviewer", secret)
+        for c in [self.reader, login("unassigned")]:
+            self.assertNotIn(b"Private test", c.get("/").data)
+            for suffix in ["", "?v=1", "/export/2/note", "/requests/2"]:
+                self.assertEqual(c.get(location + suffix).status_code, 403)
+        self.assertEqual(
+            self.writer.get(location + "/export/2/working").status_code, 403
+        )
+        self.assertEqual(
+            self.checker.get(location + "/export/2/working").status_code, 200
+        )
+
     def test_login(self):
         c = a.app.test_client()
         self.assertEqual(c.get(self.url).location, "/login")

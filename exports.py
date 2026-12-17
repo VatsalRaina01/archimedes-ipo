@@ -4,13 +4,15 @@ import csv
 import io
 import re
 
-from controls import discrepancies, quality, severity
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.shared import Inches, Pt, RGBColor
-from engine import analyse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+
+import mapping
+from controls import discrepancies, quality, severity
+from engine import analyse
 
 
 def safe(value):
@@ -171,17 +173,40 @@ def note(s, label, docs, metrics, checks, issues, invalid):
         doc.add_heading(k, 2)
         f = facts.get(k)
         doc.add_paragraph(
-            f["value"] + "  [" + cite(f) + "]"
+            (
+                "Filing excerpt for verification · "
+                if f.get("method") == "PDF"
+                and not f.get("reviewed")
+                and k
+                in {
+                    "Industry",
+                    "Risks",
+                    "Issuer profile",
+                    "Strengths",
+                    "Objects of issue",
+                    "Promoter and board",
+                }
+                else ""
+            )
+            + f["value"]
+            + "  ["
+            + cite(f)
+            + "]"
             if f and k not in invalid
             else "Evidence or reviewer assessment pending."
         )
 
     doc.add_heading("Investment Committee | Draft", 0)
     doc.add_paragraph(label)
+    layout = list(mapping.rows(s, "note", metrics, invalid))
+    if layout:
+        doc.add_heading("Mapped review fields", 1)
+        table(["Reference field", "Current case", "Evidence"], layout, [1.8, 3.2, 1.8])
+        doc.add_page_break()
     doc.add_heading("Executive summary", 1)
     high = sum(severity(status) == "High" for _, status, _ in issues)
     doc.add_paragraph(
-        f"{len(facts)} sourced fields   /   {high} high-priority items   /   "
+        f"{len(facts)} sourced fields   /   {high} high-priority {'item' if high == 1 else 'items'}   /   "
         + (
             "Draft reviewed with exceptions disclosed."
             if s["approved"]
@@ -191,8 +216,18 @@ def note(s, label, docs, metrics, checks, issues, invalid):
     doc.add_paragraph(
         "This working records evidence and scenarios. The committee retains the investment decision."
     )
+    if s.get("briefing"):
+        doc.add_paragraph("Calculated observations selected for review")
     for text in s.get("briefing", []):
-        doc.add_paragraph(text)
+        metric = next((m for m in metrics if text.startswith(m["key"] + " is ")), None)
+        citations = (
+            ", ".join(
+                dict.fromkeys(cite(facts[k]) for k in metric["inputs"] if k in facts)
+            )
+            if metric
+            else ""
+        )
+        doc.add_paragraph(text + (" [" + citations + "]" if citations else ""))
     if s.get("briefing"):
         doc.add_paragraph(
             "Briefing method · " + s.get("briefing_mode", "Calculation selection")
@@ -229,8 +264,7 @@ def note(s, label, docs, metrics, checks, issues, invalid):
                 else ""
             )
         )
-    doc.add_page_break()
-    doc.add_heading("Issuer and offer", 1)
+    doc.add_heading("Issuer and offer", 1).paragraph_format.page_break_before = True
     table(
         ["Field", "Extracted or supplied value", "Source"],
         [
@@ -263,8 +297,9 @@ def note(s, label, docs, metrics, checks, issues, invalid):
         )
     for k in ["Issuer profile", "Industry", "Objects of issue"]:
         passage(k)
-    doc.add_page_break()
-    doc.add_heading("Financial analysis and valuation", 1)
+    doc.add_heading(
+        "Financial analysis and valuation", 1
+    ).paragraph_format.page_break_before = True
     years = sorted(
         set(k[-4:] for k in facts if re.search(r" FY20\d\d$", k)), reverse=True
     )[:3]
@@ -324,8 +359,9 @@ def note(s, label, docs, metrics, checks, issues, invalid):
         "“Upper band P/E” uses reported basic EPS. The alternative earnings bases are labelled separately. Excel contains the input links and formulas."
     )
     passage("Peer comparison")
-    doc.add_page_break()
-    doc.add_heading("Application and exposure working", 1)
+    doc.add_heading(
+        "Application and exposure working", 1
+    ).paragraph_format.page_break_before = True
     table(
         ["Field", "Evidence", "Source"],
         [
@@ -359,13 +395,18 @@ def note(s, label, docs, metrics, checks, issues, invalid):
             )
         ]
     )
+    if any(k.startswith("Scenario ") for k in mm):
+        doc.add_heading("Listing sensitivity", 2)
+        doc.add_paragraph(
+            "Illustration only. Gross gain uses whole lots. Net gain deducts simple interest on the full application. Annualisation uses a 365-day year."
+        )
+        valuation([k for k in mm if k.startswith("Scenario ")])
     passage("Anchor assessment")
     valuation([k for k in mm if "anchor" in k.lower()])
     doc.add_paragraph(
         "The concentration measures use individual filing lines. Related funds and beneficial owners may span several lines."
     )
-    doc.add_page_break()
-    doc.add_heading("Issuer review", 1)
+    doc.add_heading("Issuer review", 1).paragraph_format.page_break_before = True
     for title in [
         "Strengths",
         "Risks",
@@ -377,8 +418,7 @@ def note(s, label, docs, metrics, checks, issues, invalid):
         "Deviation assessment",
     ] + (["Lead manager and market maker"] if s["kind"] == "SME" else []):
         passage(title)
-    doc.add_page_break()
-    doc.add_heading("Policy review", 1)
+    doc.add_heading("Policy review", 1).paragraph_format.page_break_before = True
     doc.add_paragraph(
         "Applicable rule file · "
         + s.get("policy", {}).get("version", "Version pending confirmation")
@@ -413,8 +453,9 @@ def note(s, label, docs, metrics, checks, issues, invalid):
         ],
         [2, 2.4, 2.4],
     )
-    doc.add_page_break()
-    doc.add_heading("Exceptions and follow-up", 1)
+    doc.add_heading(
+        "Exceptions and follow-up", 1
+    ).paragraph_format.page_break_before = True
     doc.add_paragraph(
         "Conditional results require validation. The accompanying Excel working records source pages, calculations and confidence. The audit CSV identifies changes."
     )
@@ -425,12 +466,31 @@ def note(s, label, docs, metrics, checks, issues, invalid):
     return out.getvalue(), "docx"
 
 
+def period(k, s, f):
+    match = re.search(r"(FY20\d\d|(?:Period ended|As at) .+)$", k)
+    if match:
+        return match[1]
+    return (
+        next(
+            (
+                d.get("metadata", {}).get("asof", "")
+                for d in s["docs"]
+                if d["hash"] == f["source"]
+            ),
+            "",
+        )
+        or "Check filing"
+    )
+
+
 def export(s, kind):
     metrics, checks, issues = analyse(s)
     issues.sort(key=lambda e: ["High", "Review", "Advisory"].index(severity(e[1])))
     docs = {d["hash"]: d["name"] for d in s["docs"]}
     facts = s["facts"]
     label = f"{s['name']} | {s['kind']} | Revision {s['version']}"
+    if s.get("access"):
+        label += " | ASSIGNED TEAM ONLY"
     if any(row[1] == "Identity mismatch" for row in issues):
         label += " | ISSUER MISMATCH"
     if any(
@@ -472,6 +532,7 @@ def export(s, kind):
             "Review confidence",
             "Status",
             "Matching sources",
+            "Period or date",
         ]
     )
     positions = {}
@@ -494,6 +555,7 @@ def export(s, kind):
                 if f.get("reviewed")
                 else "Check source",
                 safe(other),
+                safe(period(k, s, f)),
             ]
         )
         positions[k] = ws.max_row
@@ -506,6 +568,7 @@ def export(s, kind):
             "Unit",
             "Inputs in formula order",
             "Status",
+            "Basis period",
         ]
     )
     for m in metrics:
@@ -526,6 +589,12 @@ def export(s, kind):
                 m["unit"],
                 ", ".join(m["inputs"]),
                 "Calculated" if formula else "Review exceptions",
+                ", ".join(
+                    dict.fromkeys(
+                        y for x in m["inputs"] for y in re.findall(r"FY20\d\d", x)
+                    )
+                )
+                or "Case inputs",
             ]
         )
     for name, rows in [
@@ -674,6 +743,12 @@ def export(s, kind):
                 "Indicative only. Confirm final allocation.",
             ]
         )
+    layout = list(mapping.rows(s, "working", metrics, invalid))
+    if layout:
+        overview = wb.create_sheet("Mapped working", 0)
+        overview.append(["Reference field", "Current case", "Evidence"])
+        for row in layout:
+            overview.append(list(map(safe, row)))
     for sheet in wb:
         sheet.freeze_panes = "B2"
         sheet.auto_filter.ref = sheet.dimensions
@@ -711,7 +786,14 @@ def export(s, kind):
                         lines,
                         1 + int(len(c.value) * 1.16 / width) + c.value.count("\n"),
                     )
-                if c.data_type == "f" and c.number_format == "General":
+                if sheet.title == "Calculations" and c.column in (2, 3) and idx > 1:
+                    amount = row[2].value
+                    c.number_format = (
+                        "0.###############"
+                        if amount and abs(amount) < 0.00005
+                        else "#,##0.0000"
+                    )
+                elif c.data_type == "f" and c.number_format == "General":
                     c.number_format = "#,##0.0000"
                 if str(c.value) in ("High", "Fail", "Conditional fail"):
                     c.font = Font(bold=True, color="A1301A")

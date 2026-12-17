@@ -35,6 +35,16 @@ Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)**. The first launch proces
 
 ![Two sources give different prices and the reviewer must record a reason](docs/review.png)
 
+## Reproduce the Tonbo reference case
+
+Use four permitted public documents stored outside your checkout. Run the following command with your own local file paths in the indicated order. No files are downloaded and the replay uses a temporary case register.
+
+```sh
+python verify_tonbo.py "RHP.pdf" "Anchor letter.pdf" "NSE issue information.pdf" "Post-anchor parameters.pdf"
+```
+
+For the interactive walkthrough, open a Mainboard case for Tonbo Imaging India Limited. Upload those four sources in Documents as RHP, Anchor filing and two Official filings. Open Working → Earnings basis to compare reported EPS with profit per pre-issue share. The [validation report](VALIDATION.md) separates the filing-only run from the simulated conflict and policy test.
+
 ## How it works
 
 | Stage | Implementation |
@@ -53,7 +63,7 @@ python verify_edges.py
 python verify_team.py
 ```
 
-The smoke test checks the demo and a second issuer. The other two suites cover **38 controls and workflow tests**. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
+The smoke test checks the demo and a second issuer. The other two suites cover **46 controls and workflow tests**. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
 
 See the [operator guide](docs/guide.md) for input formats, evidence requests, individual logins, optional offline Hindi and English OCR, local model setup and the timing study.
 
@@ -63,4 +73,4 @@ The example issuer, policy thresholds, exposure figures and scenarios are fictio
 
 The default local data folder is `data/`. Before committing changes from a fresh clone, keep working files outside the checkout with `ARCHIMEDES_DATA` or add the data folder and environment files to your local Git exclusions.
 
-The default server binds to loopback and uses a single local identity. Keep it off public interfaces. Team mode shares one register. Accounts do not isolate cases. The optional cloud adapter is a deployment example and requires separate validation. This prototype provides decision support and leaves all investment decisions to authorized people.
+The default server binds to loopback and uses a single local identity. Keep it off public interfaces. Local team mode supports assigned analyst and reviewer pairs for new private cases. A blank assignment creates a shared case. The optional cloud adapter is a deployment example and requires separate validation. This prototype provides decision support and leaves all investment decisions to authorized people.

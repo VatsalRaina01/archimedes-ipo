@@ -44,7 +44,7 @@
 <main>
 <div class="top">
 <div><a href="/">IPO cases</a>{% if s %}<i>/</i>{{s.kind}}<i>/</i><b>{{tab}}</b>{% else %}<i>/</i><b>Register</b>{% endif %}</div>
-{% if s %}<div class="state">{% if synthetic %}<span class="synthetic">Synthetic inputs</span>{% endif %}<a href="?v={{s.version}}&tab=Outputs#history">{{icon('History')}} Revision {{s.version}}</a><span class="phase {{'done' if s.approved}}">{{'Reviewed draft' if s.approved else 'Working draft'}}</span></div>{% endif %}
+{% if s %}<div class="state">{% if s.access %}<b>Assigned team only</b>{% endif %}{% if synthetic %}<span class="synthetic">Synthetic inputs</span>{% endif %}<a href="?v={{s.version}}&tab=Outputs#history">{{icon('History')}} Revision {{s.version}}</a><span class="phase {{'done' if s.approved}}">{{'Reviewed draft' if s.approved else 'Working draft'}}</span></div>{% endif %}
 </div>
 {% macro controls() %}<input type="hidden" name="token" value="{{session.token}}"><input type="hidden" name="version" value="{{s.version if s else 0}}">{% endmacro %}
 {% macro source(f) %}
@@ -68,7 +68,7 @@
 {% else %}<p>Create your first case and upload evidence.</p>{% endfor %}</section>
 {% if can("create") %}<section><h2>Open a new case</h2><form class="line" method="post" action="/new">{{controls()}}
 <label>Issuer name<input name="name" placeholder="Legal name" maxlength="120" required></label>
-<label>Segment<select name="kind"><option>Mainboard</option><option>SME</option></select></label><button>Create case</button></form></section>{% endif %}
+<label>Segment<select name="kind"><option>Mainboard</option><option>SME</option></select></label>{% if g.team %}<label>Private case · reviewer login<input name="assigned_reviewer" placeholder="Blank for shared"></label>{% endif %}<button>Create case</button></form></section>{% endif %}
 {% else %}
 {% set current=s.version==latest %}
 <div class="heading">
@@ -102,7 +102,7 @@
 <section class="policy">
 <div class="spread"><h2>Policy checks <span class="total">{{checks|length}}</span></h2>
 <div class="filters" aria-label="Filter policy checks"><button type="button" aria-pressed="true" data-filter="all">All</button><button type="button" aria-pressed="false" data-filter="exceptions">Exceptions</button></div></div>
-<p class="sub">{{s.policy.version if s.policy else 'Policy version pending'}} · Fictional defaults</p>
+<p class="sub">{{'Policy review required' if s.policy_choices else (s.policy.version if s.policy else 'Policy version pending')}} · Unconfigured rules are simulations</p>
 <div class="scroll"><table>
 <thead><tr><th>Control</th><th>Requirement</th><th class="right">Observed</th><th>Result</th></tr></thead>
 <tbody>{% for c in checks %}
@@ -147,21 +147,31 @@
 {% if request.args.get('duplicate') %}<p class="notice">Already on file. No new revision was created.</p>{% endif %}
 {% if current and can("upload") %}<section><h2>Add evidence</h2>
 <form method="post" action="/case/{{s.id}}/upload" enctype="multipart/form-data" {% if not cloud %}data-wait{% endif %}>{{controls()}}
-<label>File<input type="file" name="file" accept=".pdf,.csv,.json,.pptx" required></label>
+<label>File<input type="file" name="file" accept=".pdf,.csv,.json,.pptx,.docx,.xlsx" required></label>
 <div class="line"><label>Source type<select name="source_type">{% for item in ['RHP','Official filing','Anchor filing','Policy','Market snapshot','Reference','Template only'] %}<option>{{item}}</option>{% endfor %}</select></label>
-<label>Classification<select name="classification"><option>Public</option><option>Synthetic</option></select></label>
+<label>Classification<select name="classification"><option>Public</option><option>Synthetic</option>{% if s.access %}<option>Internal</option><option>Confidential</option><option>Restricted</option>{% endif %}</select></label>
 <label>Owner<input name="owner" maxlength="255" placeholder="Issuer or provider"></label>
 <label>Source or access time (IST)<input type="datetime-local" name="asof"></label>
 {% if not cloud %}<label>Scan reader<select name="ocr"><option value="standard">Standard</option><option value="bilingual">Hindi + English · offline</option></select></label>{% endif %}
 <button>Process document</button></div></form>
-<p>Use a public or synthetic PDF, exposure PPTX, policy JSON or CSV with field, value and evidence columns. For market snapshots include provider and retrieval time. Use the built-in templates for prior notes and workings. Only primary evidence belongs in a calculation.</p>
+<p>Use a public or synthetic PDF, exposure PPTX, policy JSON or CSV with field, value and evidence columns. For market snapshots include provider and retrieval time. DOCX and XLSX templates supply field order only. Prior values and formulas are ignored. Only primary evidence belongs in a calculation.</p>
 {% if not cloud %}<p>Hindi + English uses local Node.js language packs for up to 25 pages with sparse text. Newspaper sheets above 1,500 PDF points show a top 40% preview only. Allow several minutes. Verify transcriptions visually.</p>{% endif %}
 <details><summary>Supported CSV fields</summary>{{fields|join(' · ')}}<p>For annual figures use the item and year, such as Revenue FY2026 or PAT FY2026 in INR Mn, and Diluted EPS FY2026 in INR.</p></details></section>{% endif %}
+{% for kind,layout in s.get('layouts',{}).items() %}<section><h2>{{kind|title}} layout</h2><p>{{layout.fields|join(' · ')}}</p><p>{{layout.broken}} broken references excluded. Only labels are used.</p></section>{% endfor %}
 <section><h2>Source register</h2>
-{% for d in s.docs %}<article><div class="spread">{% if not can("source") %}{{d.name}}{% else %}<a href="/case/{{s.id}}/doc/{{d.hash}}" target="_blank" rel="noopener">{{d.name}}</a>{% endif %}<span>{{d.count}} observations · {{d.scanned|length}} scans</span></div>
+{% for d in s.docs %}<article><div class="spread">{% if not can("source") or d.metadata.source_type=="Template only" %}{{d.name}}{% else %}<a href="/case/{{s.id}}/doc/{{d.hash}}" target="_blank" rel="noopener">{{d.name}}</a>{% endif %}<span>{{d.count}} observations · {{d.scanned|length}} scans</span></div>
 {% set meta=d.get('metadata',{}) %}<p>{{meta.source_type or 'Unclassified'}} · {{meta.classification or 'Check classification'}} · {{meta.owner or 'Owner pending'}} · {{meta.asof or 'Date pending'}}</p>
 <details><summary>Document details</summary>Intake {{d.time}} · SHA-256 {{d.hash}}{% if d.scanned %}<p>Check PDF pages {{d.scanned|join(', ')}} against the scanned original. Saved excerpts cover {{d.get('observations',[])|selectattr('key','match_ocr')|list|length}} of {{d.scanned|length}} scans. OCR is limited to 4,000 characters per page.</p>{% endif %}</details></article>{% else %}<p>No sources yet.</p>{% endfor %}</section>
 {% elif tab=='Working' %}
+{% if selected.get('Upper band P/E (PAT per pre-issue share)') %}
+<section id="valuation"><div class="spread"><h2>Earnings basis</h2><span>{{selected['Upper band P/E'].inputs[-1].split()[-1]}} · Upper price · {{s.facts.get('Upper band',{}).get('value','Pending')}} INR</span></div>
+<div class="scroll"><table><tr><th>Basis</th><th>Earnings per share</th><th>Price / earnings</th><th>Source</th></tr>
+{% for name,key in [('Reported basic','Upper band P/E'),('Reported diluted','Upper band P/E (diluted EPS)'),('Profit per pre-issue share','Upper band P/E (PAT per pre-issue share)')] %}
+{% set item=selected.get(key) %}{% if item %}{% set f=s.facts.get(item.inputs[1]) %}
+<tr><td>{{name}}</td><td>{% if loop.last %}{{selected['EPS (PAT per pre-issue share)'].value or 'Pending'}}{% else %}{{f.value if f else 'Pending'}}{% endif %}</td>
+<td><a href="#calc-{{key|urlencode}}">{{item.value or 'Pending'}}{% if item.value %}×{% endif %}</a></td>
+<td>{% for k in item.inputs if k!='Upper band' and k in s.facts %}{{source(s.facts[k])}}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}{% endfor %}
+</table></div><p class="sub">Reported EPS uses the filing’s share basis. The last row divides annual profit by the shares outstanding before the offer.</p></section>{% endif %}
 <section><div class="spread"><h2>Financial working</h2><a href="#sources">Source observations ↓</a></div>
 <p>Each formula uses the inputs in the order shown. Open a field to inspect its evidence.</p>
 <div class="line"><label>Find a calculation<input type="search" id="metricSearch" placeholder="Search metric or input"></label><label><input type="checkbox" id="pendingOnly"> Pending only</label></div>
@@ -194,6 +204,11 @@
 {% elif tab=='Review' %}
 <div class="columns reviewgrid">
 <div>
+{% if s.policy_choices %}<section><h2>Policy decision required</h2>
+<p>Checks are suspended. Verify the effective date and owner before continuing. Earlier versions remain in the audit history.</p>
+<form class="decision" method="post" action="/case/{{s.id}}/select_policy">{{controls()}}
+{% for item in s.policy_choices %}<label class="choice"><input type="radio" name="source" value="{{item.source}}" required>{{item.version}} · {{item.effective or 'Undated'}} · {{item.owner or 'Owner pending'}} · {{item.source[:10]}}</label>{% endfor %}
+{% if current and can('select_policy') %}<label>Policy decision rationale<input name="reason" required maxlength="4000"></label><button>Confirm applicable policy</button>{% endif %}</form></section>{% endif %}
 <section id="decisions">
 <div class="spread"><h2>Source decisions <span class="total">{{s.conflicts|length}}</span></h2>{% if s.conflicts %}<span class="urgent">Conflicting evidence</span>{% endif %}</div>
 {% for k,opts in s.conflicts.items() %}
@@ -245,7 +260,7 @@
 {% else %}
 <section class="pack"><h2>Revision {{s.version}} review pack</h2><p>{{'Reviewed draft' if s.approved else 'Draft awaiting review'}} · {{issues|length}} outstanding items · {{counts.High}} high priority</p>
 {% if can("export") %}{% for k,title in [('working','IPO Working · Excel'),('note','Draft IC Note · Word'),('exceptions','Exception Report · CSV'),('audit','Audit Trail · CSV')] %}<article><a href="/case/{{s.id}}/export/{{s.version}}/{{k}}">{{title}} ↓</a></article>{% endfor %}
-{% else %}<p>Export is available to analysts and reviewers.</p>{% endif %}
+{% else %}<p>Export requires permission. Only the assigned reviewer can export a private case.</p>{% endif %}
 {% if blockers %}<p class="notice">Resolve blocking items ({{blockers|length}}) in <a href="?v={{s.version}}&tab=Review">Review</a> before marking this draft reviewed.</p>
 {% elif current and can("approve") and not s.approved and s.facts and s.facts.values()|rejectattr('unit','equalto','text')|list %}<form method="post" action="/case/{{s.id}}/approve">{{controls()}}<p>This acknowledges disclosed exceptions. Investment approval remains with the competent authority.</p><button>Mark draft reviewed with exceptions disclosed</button></form>{% endif %}</section>
 <section><h2>Committee briefing</h2>{% if s.briefing %}<small>{{s.briefing_mode}}</small>{% endif %}{% for line in s.briefing %}<p>{{line}}</p>{% endfor %}

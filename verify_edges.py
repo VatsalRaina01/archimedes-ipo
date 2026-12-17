@@ -113,6 +113,12 @@ class Controls(unittest.TestCase):
             "Balance sheet difference FY2026": "0.0000",
         }.items():
             self.assertEqual(results[k], val, k)
+        # Isolate the midpoint from the synthetic offer and anchor pricing.
+        values = {"Post issue shares": "57282100", "Lower band": "665"}
+        self.s["facts"] = {
+            k: dict(self.s["facts"][k], value=v) for k, v in values.items()
+        }
+        self.assertEqual(metrics(self.s)["Market cap at lower band"], "3809.2597")
 
     def test_anchor_edit(self):
         self.s["facts"]["Total anchor shares"]["value"] = "200000"
@@ -168,6 +174,158 @@ class Controls(unittest.TestCase):
         ]:
             self.file(b, "bad." + ext, 400)
         self.assertEqual(set(a.DATA.iterdir()), before)
+
+    def rules(self, version, day, amount):
+        payload = {
+            "version": version,
+            "rules": {
+                "Group concentration": {
+                    "op": "<=",
+                    "threshold": amount,
+                    "clause": "Exercise A",
+                }
+            },
+        }
+        self.file(
+            json.dumps(payload).encode(),
+            version + ".json",
+            owner="Test desk",
+            classification="Synthetic",
+            asof=day,
+        )
+
+    def test_older_policy_requires_choice(self):
+        self.csv("Group allotment,48,test")
+        self.rules("v2", "2025-03-01", 44)
+        self.rules("v1", "2025-02-01", 55)
+        self.assertEqual(checks(self.state())["Group concentration"], "Manual review")
+        self.action("approve", 409)
+        self.action("brief", 409)
+        choices = self.state()["policy_choices"]
+        self.action("select_policy", 400, source=choices[1]["source"], reason="Stale")
+        self.action("select_policy", 400, source=choices[0]["source"], reason="")
+        self.action(
+            "select_policy", source=choices[0]["source"], reason="Latest dated rule"
+        )
+        self.assertEqual(checks(self.state())["Group concentration"], "Fail")
+        self.assertEqual(self.state()["audit"][-1]["before"], "v2")
+
+    def test_policy_newer_and_tied_dates(self):
+        for effective in ("2025-02-01", "2025-01-01"):
+            self.open("Mainboard")
+            self.csv("Group allotment,48,test")
+            self.rules("v1", "2025-01-01", 44)
+            self.rules("v2", effective, 55)
+            choice = self.state()["policy_choices"][-1]
+            self.action(
+                "select_policy",
+                source=choice["source"],
+                reason="Verified latest clause",
+            )
+            self.assertEqual(checks(self.state())["Group concentration"], "Pass")
+
+    def test_source_precedence(self):
+        for order in [(0, 1), (1, 0)]:
+            self.open("Mainboard")
+            for i in order:
+                kind = ["Market snapshot", "RHP"][i]
+                self.csv("Upper band,240," + kind, source_type=kind)
+            s = self.state()
+            f = s["facts"]["Upper band"]
+            self.assertEqual(
+                f["source"],
+                next(
+                    d["hash"]
+                    for d in s["docs"]
+                    if d["metadata"]["source_type"] == "RHP"
+                ),
+            )
+            self.assertEqual(len(f["matches"]), 1)
+            self.csv("Upper band,245,Amended", source_type="Official filing")
+            self.assertIn("Upper band", self.state()["conflicts"])
+
+    def test_mapping_not_evidence(self):
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        wb.active.append(["Upper band", 11111, "=#REF!"])
+        wb.active.append(["Issuer name", "Private example"])
+        raw = BytesIO()
+        wb.save(raw)
+        self.file(raw.getvalue(), "reference.xlsx", source_type="Template only")
+        doc = Document()
+        doc.add_paragraph("Executive Summary")
+        doc.add_paragraph("Data that should not transfer")
+        doc.add_paragraph("Risks")
+        raw = BytesIO()
+        doc.save(raw)
+        self.file(raw.getvalue(), "reference.docx")
+        s = self.state()
+        self.assertEqual(s["facts"], {})
+        self.assertEqual(s["layouts"]["working"]["broken"], 1)
+        self.csv("Upper band,80,test")
+        s = self.state()
+        out = load_workbook(BytesIO(a.export(s, "working")[0]))
+        self.assertEqual(out["Mapped working"]["B2"].value, "80 INR")
+        note = Document(BytesIO(a.export(s, "note")[0]))
+        self.assertTrue(any("Mapped review fields" in p.text for p in note.paragraphs))
+        self.assertFalse(any("should not transfer" in p.text for p in note.paragraphs))
+        self.action(
+            "add",
+            400,
+            key="Issuer name",
+            value="test",
+            source=s["docs"][0]["hash"],
+            page=1,
+            excerpt="test",
+            reason="test",
+        )
+
+    def test_missing_policy_metadata(self):
+        self.file(
+            json.dumps(
+                {
+                    "version": "draft",
+                    "rules": {
+                        "Bank holding": {"op": "<", "threshold": 2, "clause": "test"}
+                    },
+                }
+            ).encode(),
+            "rules.json",
+            400,
+        )
+
+    def test_debt_bridge_and_nav(self):
+        from filing import financials
+
+        result = {}
+
+        def record(k, v, *rest):
+            result[k] = str(v)
+
+        sample = "Reconciliation for Total Borrowings to Net Debt ₹ million Fiscal 2025 2025 2024 2023 Non-current borrowings (I) - - 4.00 - Current borrowings (II) 11.00 10.00 8.00 3.00 Cash and cash equivalents (III) 1.00 2.00 3.00 3.00 Bank Balances (IV) 0.00 2.00 1.00 4.00 Net Debt (V = (I + II) – (III + IV)) 10.00 6.00 8.00 (4.00) EBITDA (VI)"
+        financials(sample, record)
+        self.assertEqual(result["Borrowings FY2025"], "10.00")
+        self.assertEqual(result["Borrowings FY2024"], "12.00")
+        result.clear()
+        financials(sample.replace("6.00", "5.00"), record)
+        self.assertNotIn("Borrowings FY2025", result)
+        financials(
+            "Net Asset Value per Equity Share Amount (₹) As on June 30, 2025 20.00 As on March 31, 2025 15.20 ",
+            record,
+        )
+        self.assertEqual(result["NAV per share FY2025"], "15.20")
+
+    def test_economics_and_losses(self):
+        self.csv(
+            "Upper band,100,test\nAnnual funding rate,3.65,test\nFunding days,10,test\nProposed application,10,test\nSubscription multiple,5,test\nMarket lot,100,test\nScenario premium per share,-10,test"
+        )
+        values = metrics(self.state())
+        self.assertEqual(values["Scenario listing price"], "90.0000")
+        self.assertEqual(values["Scenario net gain"], "-0.2100")
+        self.assertEqual(
+            values["Scenario annualised return on application"], "-76.6500"
+        )
 
     def test_invalid_policy(self):
         for rules in [
@@ -345,7 +503,10 @@ class Controls(unittest.TestCase):
             "Stop loss": dict(percent=7, clause="Test 3"),
         }
         self.file(
-            json.dumps(dict(version="Custom", rules=rules)).encode(), "custom.json"
+            json.dumps(dict(version="Custom", rules=rules)).encode(),
+            "custom.json",
+            owner="Test desk",
+            asof="2025-04-01",
         )
         self.assertEqual(checks(self.state())["Rating"], "Fail")
         self.assertEqual(checks(self.state())["Profitability"], "Pass")
@@ -369,8 +530,11 @@ class Controls(unittest.TestCase):
         )
         self.assertEqual(metrics(self.state())["Acquisition stop loss"], "220.8000")
         self.assertNotIn("policy", a.load(self.id, 1))
+        self.action("brief")
         self.action("approve")
         self.assertTrue(self.state()["approved"])
+        note = Document(BytesIO(a.export(self.state(), "note")[0]))
+        self.assertTrue(any("Group concentration" in p.text for p in note.paragraphs))
 
     def test_identity_review(self):
         self.csv("Issuer name,Other Limited,cover\nUpper band,200,filing")

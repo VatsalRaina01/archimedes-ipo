@@ -23,6 +23,7 @@ def quality(f):
         "Industry",
         "Risks",
         "Objects of issue",
+        "Promoter and board",
     ):
         return "1/3 · check passage"
     return "2/3 · structured match"

@@ -26,3 +26,21 @@ All 93 selected values matched expected amounts, units and physical page referen
 - The optional Hindi OCR test uses a clean four-line image-only fixture. The result matched after whitespace normalization in a local run. Dense newspaper scans can lose digits. Inspect the original page before using any transcription.
 - Tests for invalid model selections use simulated responses. The optional live local test requires a running model. No AWS account or live cloud deployment is required for these checks.
 - Excel recalculates formulas on opening. Use the adjacent application values to investigate differences. A changed workbook does not write back to the case.
+
+## Tonbo reference run • 17 December 2026
+
+This development case is separate from the 93 regression entries above. The publicly accessible code does not include or fetch the source documents. Supply authorised local copies as described in the README.
+
+| Stage | Reproducible evidence |
+| --- | --- |
+| Four public filings | 99 stored entries and 47 populated results out of 58. Eleven need more evidence, including transaction assumptions and limits. |
+| Field checks | 11 selected amounts with unit and PDF page, six passage locations, 43 anchor lines and seven valuation or concentration results checked by verify_tonbo.py. |
+| Simulated change | A fictional snapshot disagrees with the upper price. The system holds 19 dependent calculations. A recorded selection restores the cited price. The simulated group breach remains. |
+| Export check | The exercise adds fictional exposure, policy and application assumptions. All 64 results in this exercise use those inputs where applicable. All four revision exports opened. |
+| Cross-engine comparison | LibreOffice Calc recalculated both XLSX files. The 47 filing-only formulas and all 64 exercise formulas in the Calculations sheet agreed with application values within half a unit at four decimal places. The populations overlap. This tests consistency and does not establish independent financial accuracy. |
+| Browser check | Five tabs tested in Chrome at 390, 768, 1024 and 1360 pixels. The evidence images opened. |
+| Controls | 36 edge and calculation tests and 10 access and workflow tests. Coverage includes policy rollback, concurrent edits, assigned access, source precedence, negative premiums and layout isolation. |
+
+For three local uploads per issuer through the Flask test client, median elapsed times were 3.95 s for Ather Energy, 3.05 s for Swiggy and 3.10 s for Ola Electric. Inputs were already in memory. This excludes analyst work. These layouts informed development.
+
+Known limitations include unverified passages in unfamiliar formats, incomplete identity grouping across funds, source quality in dense scans and inputs that require authorised confirmation. Template mapping creates an ordered summary using a recognised field list. It does not replicate arbitrary Word or Excel styling. The OCR test is a clean fixture. An independently scored filing and paired analyst trials are still needed before reporting field accuracy, note completeness or time savings.

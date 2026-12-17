@@ -5,10 +5,13 @@ import shutil
 import subprocess
 import tempfile
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, localcontext
 from decimal import Decimal as D
 from pathlib import Path
 
 import pypdfium2 as pdf
+
+import filing
 from controls import GRADES, anchor_rows, discrepancies, extract_more
 
 
@@ -358,7 +361,7 @@ def ocr_fact(page, text, source, method):
     )
 
 
-def extract(path, source, bilingual=False):
+def extract(path, source, bilingual=False, private=False):
     found = []
     scanned = []
     anchor_total = None
@@ -367,6 +370,8 @@ def extract(path, source, bilingual=False):
         balance_pages = set()
         risk_pages = set()
         contingent_date = None
+        candidates = {}
+        previous = ""
         for index in range(len(doc)):
             page = doc[index]
             textpage = page.get_textpage()
@@ -411,7 +416,11 @@ def extract(path, source, bilingual=False):
                         result = None
                     if result and result.returncode == 0:
                         text = result.stdout.decode("utf-8", "replace")
-                elif os.environ.get("ENABLE_TEXTRACT") == "yes" and len(scanned) <= 25:
+                elif (
+                    not private
+                    and os.environ.get("ENABLE_TEXTRACT") == "yes"
+                    and len(scanned) <= 25
+                ):
                     import boto3
 
                     image = io.BytesIO()
@@ -438,6 +447,13 @@ def extract(path, source, bilingual=False):
 
             flat = " ".join(text.split())
             extract_more(text, flat, index, add)
+            filing.financials(flat, add)
+
+            def capture(k, v, u, e):
+                candidates.setdefault(k, observation(k, v, u, source, index + 1, e))
+
+            filing.excerpt_candidates(flat, previous, capture)
+            previous = flat
             if contingent_date:
                 bank = re.search(
                     r"1\. Bank guarantees ([\d,]+\.\d+) Total \1(?:\s|$)", flat
@@ -683,7 +699,12 @@ def extract(path, source, bilingual=False):
                         ("Basic earnings per share", "EPS", "INR"),
                     ]:
                         line = next(
-                            (l.strip() for l in text.splitlines() if label in l), ""
+                            (
+                                line.strip()
+                                for line in text.splitlines()
+                                if label in line
+                            ),
+                            "",
                         )
                         nums = re.findall(r"-?\(?[\d,]+\.\d+\)?", line)
                         if len(nums) == 4 and len(set(years)) == 3:
@@ -698,6 +719,9 @@ def extract(path, source, bilingual=False):
                                 )
             textpage.close()
             page.close()
+        found.extend(
+            f for k, f in candidates.items() if not any(x["key"] == k for x in found)
+        )
         windows_scan(doc, scanned, found, source, bilingual)
         if (
             bilingual
@@ -715,7 +739,7 @@ def analyse(state):
     invalid = {k for keys, _ in errors for k in keys}
     facts = {k: v for k, v in state["facts"].items() if k not in invalid}
     policy = state.get("policy", {})
-    policy_conflict = bool(
+    policy_conflict = bool(state.get("policy_choices")) or bool(
         policy
         and (
             policy.get("segment") != state["kind"]
@@ -738,8 +762,20 @@ def analyse(state):
 
     metrics = []
 
+    def display(value):
+        if value is None:
+            return None
+        if value and abs(value) < D("0.00005"):
+            return format(value, "f")
+        # Match spreadsheet display at exact midpoints without rounding policy inputs.
+        with localcontext() as ctx:
+            ctx.rounding = ROUND_HALF_UP
+            return format(value, ".4f")
+
     def metric(label, keys, calc, formula, unit):
         values = [val(k) for k in keys]
+        if policy_conflict and "stop loss" in label.lower():
+            values = [None]
         value = None
         if all(x is not None for x in values):
             try:
@@ -750,13 +786,7 @@ def analyse(state):
         metrics.append(
             dict(
                 key=label,
-                value=(
-                    format(value, "f")
-                    if value and abs(value) < D("0.00005")
-                    else format(value, ".4f")
-                )
-                if value is not None
-                else None,
+                value=display(value),
                 unit=unit,
                 inputs=keys,
                 formula=formula,
@@ -1075,6 +1105,50 @@ def analyse(state):
                     "A/B*100",
                     "%",
                 )
+    if (
+        "Scenario premium per share" in facts
+        or "Scenario premium per share" in state["conflicts"]
+    ):
+        metric(
+            "Scenario listing price",
+            ["Upper band", "Scenario premium per share"],
+            lambda a, b: a + b if a + b >= 0 else None,
+            "A+B",
+            "INR",
+        )
+        drivers = [
+            "Proposed application",
+            "Annual funding rate",
+            "Funding days",
+            "Subscription multiple",
+            "Upper band",
+            "Market lot",
+            "Scenario premium per share",
+        ]
+        gain = "INT(A*10000000/(D*E*F))*F*G/10000000"
+        net = "(" + gain + "-A*B*C/36500)"
+
+        def pnl(a, b, c, d, e, f, g):
+            if d >= 1 and e > 0 and f > 0 and e + g >= 0:
+                return (a * 10**7 // (d * e * f)) * f * g / 10**7
+
+        def net_gain(a, b, c, d, e, f, g):
+            gross = pnl(a, b, c, d, e, f, g)
+            return gross - a * b * c / 36500 if gross is not None else None
+
+        metric("Scenario gross gain", drivers, pnl, gain, "INR Cr")
+        metric("Scenario net gain", drivers, net_gain, net, "INR Cr")
+        metric(
+            "Scenario annualised return on application",
+            drivers,
+            lambda *v: (
+                net_gain(*v) * 36500 / (v[0] * v[2])
+                if v[0] > 0 and v[2] > 0 and net_gain(*v) is not None
+                else None
+            ),
+            net + "*36500/(A*C)",
+            "%",
+        )
     if "Proposed application" in facts:
         metric(
             "Bid quantity in whole lots",
@@ -1334,6 +1408,12 @@ def analyse(state):
             c["status"] = "Manual review"
             c["rule"] += " · floor computed; verify execution separately"
     for c in checks:
+        if policy_conflict:
+            c.update(
+                status="Manual review",
+                rule="Resolve the policy version before evaluating limits.",
+                actual="",
+            )
         c["observed"] = (c["actual"] + " " + c["unit"]).strip() if c["actual"] else ""
     exceptions = [
         (
@@ -1364,13 +1444,20 @@ def analyse(state):
             (
                 "Policy version",
                 "Policy conflict",
-                "Segment or version does not match the selected evidence. Configured conclusions suspended.",
+                "Resolve competing rule sets in Review."
+                if state.get("policy_choices")
+                else "Segment or version mismatch. Configured conclusions suspended.",
             )
         )
     if "Issuer name" in facts:
-        normalize = lambda x: re.sub(
-            "[^0-9a-z]", "", re.sub(r"\b(?:limited|ltd)\.?$", "", x.casefold().strip())
-        )
+
+        def normalize(x):
+            return re.sub(
+                "[^0-9a-z]",
+                "",
+                re.sub(r"\b(?:limited|ltd)\.?$", "", x.casefold().strip()),
+            )
+
         if normalize(state["name"]) != normalize(facts["Issuer name"]["value"]):
             exceptions.append(
                 (
@@ -1539,7 +1626,11 @@ def analyse(state):
     )
     for doc in state["docs"]:
         meta = doc.get("metadata", {})
-        if doc.get("count") == 0 and not doc["name"].lower().endswith(".json"):
+        if (
+            doc.get("count") == 0
+            and meta.get("source_type") != "Template only"
+            and not doc["name"].lower().endswith(".json")
+        ):
             exceptions.append(
                 (
                     doc["name"],
@@ -1634,4 +1725,29 @@ def analyse(state):
         exceptions = [e for e in exceptions if e[0] != "Profitability"] + [
             (c["name"], c["status"], c["rule"])
         ]
+    for kind, layout in state.get("layouts", {}).items():
+        if layout["broken"]:
+            exceptions.append(
+                (
+                    kind.title() + " layout",
+                    "Reference only",
+                    f"{layout['broken']} invalid formula references excluded. Compare the independent working.",
+                )
+            )
+    for k, f in facts.items():
+        if k in (
+            "Industry",
+            "Issuer profile",
+            "Risks",
+            "Strengths",
+            "Objects of issue",
+            "Promoter and board",
+        ) and not f.get("reviewed"):
+            exceptions.append(
+                (
+                    k,
+                    "Check passage",
+                    "Validate the cited passage before relying on the draft.",
+                )
+            )
     return metrics, checks, exceptions

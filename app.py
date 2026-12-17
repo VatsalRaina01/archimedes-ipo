@@ -12,16 +12,10 @@ from datetime import datetime
 from pathlib import Path
 
 import boto3
-from controls import GRADES, quality, severity
-from engine import D, analyse, extract, now, observation
-from exports import export
-import accounts
-from intake import evidence_list, find_passages
-from briefing import local_rank, validate_selection
 from flask import (
-    g,
     Flask,
     abort,
+    g,
     redirect,
     render_template,
     request,
@@ -31,6 +25,15 @@ from flask import (
 )
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
+
+import accounts
+import mapping
+import review_control
+from briefing import local_rank, validate_selection
+from controls import GRADES, quality, severity
+from engine import D, analyse, extract, now, observation
+from exports import export
+from intake import evidence_list, find_passages
 
 app = Flask(__name__)
 app.jinja_env.globals.update(quality=quality, severity=severity)
@@ -220,6 +223,7 @@ def log(s, action, field="", before="", after="", reason="", reference=""):
 
 
 UNITS = {
+    "Scenario premium per share": "INR",
     "Upper band": "INR",
     "Lower band": "INR",
     "Acquisition price": "INR",
@@ -338,7 +342,12 @@ def numeric_value(field, raw, unit):
             "Net worth ",
             "Total Equity ",
         )
-    ) or field in ("Annual net profit", "Total equity", "Average equity")
+    ) or field in (
+        "Scenario premium per share",
+        "Annual net profit",
+        "Total equity",
+        "Average equity",
+    )
     if not value.is_finite() or abs(value) > D("1e18") or (value < 0 and not signed):
         raise ValueError("Invalid amount for " + field)
     if unit == "%" and value > 100:
@@ -392,19 +401,31 @@ def ingest(s, name, body, metadata=None):
     name = clean(name, 255)
     metadata = {k: clean(v, 255) for k, v in (metadata or {}).items()}
     metadata["classification"] = metadata.get("classification") or "Public"
-    if metadata["classification"] not in ["Public", "Synthetic"]:
-        raise ValueError("Only public or synthetic inputs are supported on this desk.")
+    if metadata["classification"] not in ("Public", "Synthetic"):
+        if (
+            metadata["classification"] not in ("Internal", "Confidential", "Restricted")
+            or not s.get("access")
+            or BUCKET
+        ):
+            raise ValueError(
+                "Create an assigned case in local team mode for non-public inputs."
+            )
     metadata["source_type"] = metadata.get("source_type") or "Reference"
-    if metadata["source_type"] == "Template only":
-        raise ValueError(
-            "A prior note or workbook is a format reference. Use the built-in output templates and upload primary evidence separately."
-        )
+    is_template = name.lower().endswith((".docx", ".xlsx"))
+    if metadata["source_type"] == "Template only" and not is_template:
+        raise ValueError("Use an XLSX or DOCX template.")
+    if is_template:
+        metadata["source_type"] = "Template only"
     if name.lower().startswith("synthetic_"):
         metadata["classification"] = "Synthetic"
     if name.lower().endswith(".json"):
         metadata["source_type"] = "Policy"
     path = DATA / key
-    if name.lower().endswith(".json"):
+    if is_template:
+        kind, layout = mapping.parse(name, body)
+        s.setdefault("layouts", {})[kind] = dict(layout, source=key)
+        observations, scanned = [], []
+    elif name.lower().endswith(".json"):
         spec = json.loads(body, object_pairs_hook=unique_object)
         if (
             not isinstance(spec, dict)
@@ -435,7 +456,7 @@ def ingest(s, name, body, metadata=None):
                 raise ValueError("Every configured rule requires a clause.")
             if k == "Profitability":
                 if set(v) != {"years", "tech_years", "clause"} or any(
-                    type(v[i]) != int or not 1 <= v[i] <= 10
+                    type(v[i]) is not int or not 1 <= v[i] <= 10
                     for i in ("years", "tech_years")
                 ):
                     raise ValueError(
@@ -479,7 +500,7 @@ def ingest(s, name, body, metadata=None):
             raise ValueError(
                 "Rules changed under an existing version. Use a distinct policy version."
             )
-        s["policy"] = dict(spec, source=key, segment=segment)
+        review_control.register(s, spec, key, metadata)
         observations = []
         scanned = []
     elif name.lower().endswith(".pptx"):
@@ -557,7 +578,10 @@ def ingest(s, name, body, metadata=None):
             raise ValueError("No dated capital-market exposure slide found")
     elif name.lower().endswith(".pdf"):
         observations, scanned = extract(
-            body, key, bilingual=metadata.get("ocr") == "bilingual" and not BUCKET
+            body,
+            key,
+            bilingual=metadata.get("ocr") == "bilingual" and not BUCKET,
+            private=bool(s.get("access")),
         )
     elif name.lower().endswith(".csv"):
         observations = []
@@ -647,9 +671,7 @@ def ingest(s, name, body, metadata=None):
         elif k not in s["facts"]:
             s["facts"][k] = f
         elif s["facts"][k]["source"] != key:
-            matches = s["facts"][k].setdefault("matches", [])
-            if not any(m["source"] == key for m in matches):
-                matches.append({"source": key, "page": f["page"]})
+            review_control.prefer(s, f)
     log(s, "Document added", name, after=key, reference=name)
     return True
 
@@ -657,7 +679,23 @@ def ingest(s, name, body, metadata=None):
 TEAM = not BUCKET and accounts.database().exists()
 
 
+def permitted(s):
+    if not s.get("access"):
+        return True
+    return bool(
+        g.team
+        and g.role in ("analyst", "reviewer")
+        and s["access"].get(g.role) == session.get("actor")
+    )
+
+
 def can(action):
+    if (
+        getattr(g, "private_case", False)
+        and action == "export"
+        and g.role != "reviewer"
+    ):
+        return False
     role = getattr(g, "role", "guest")
     return role == "local" or action in {
         "analyst": {
@@ -671,7 +709,14 @@ def can(action):
             "export",
             "source",
         },
-        "reviewer": {"resolve", "approve", "comment", "export", "source"},
+        "reviewer": {
+            "select_policy",
+            "resolve",
+            "approve",
+            "comment",
+            "export",
+            "source",
+        },
         "viewer": set(),
     }.get(role, set())
 
@@ -702,6 +747,11 @@ def protect():
             return redirect("/login")
         if BUCKET and not os.environ.get("REVIEW_PASSWORD"):
             abort(503, "Configure access before hosting this desk.")
+        if request.view_args and request.view_args.get("cid") and not BUCKET:
+            latest_case = load(request.view_args["cid"])
+            if not permitted(latest_case):
+                abort(403, "This case is limited to its assigned team.")
+            g.private_case = bool(latest_case.get("access"))
         if g.team:
             op = {
                 "create": "create",
@@ -756,7 +806,9 @@ def queue(cid, job):
     if (
         not count
         or not 1 <= count <= 32
-        or not name.lower().endswith((".csv", ".pdf", ".json", ".pptx"))
+        or not name.lower().endswith(
+            (".csv", ".pdf", ".json", ".pptx", ".xlsx", ".docx")
+        )
     ):
         abort(400)
     storage().put_object(
@@ -838,13 +890,24 @@ def home():
             "select body from revisions r where version=(select max(version) from revisions where id=r.id) order by rowid desc"
         ).fetchall()
     return render_template(
-        "desk.html", cloud=bool(BUCKET), cases=[json.loads(r[0]) for r in rows], s=None
+        "desk.html",
+        cloud=bool(BUCKET),
+        cases=[entry for r in rows if permitted(entry := json.loads(r[0]))],
+        s=None,
     )
 
 
 @app.post("/new")
 def create():
     s = new(clean(request.form["name"], 120), request.form["kind"])
+    reviewer = clean(request.form.get("assigned_reviewer", ""), 120)
+    if reviewer:
+        if not g.team or BUCKET or g.role != "analyst":
+            abort(403)
+        account = accounts.account(reviewer)
+        if not account or account[0] != "reviewer" or reviewer == session["actor"]:
+            raise ValueError("Enter the username of an active independent reviewer.")
+        s["access"] = {"analyst": session["actor"], "reviewer": reviewer}
     log(s, "Case opened")
     save(s)
     return redirect("/case/" + s["id"])
@@ -1050,6 +1113,20 @@ def change(cid, action):
             clean(request.form.get("key", "Case"), 120),
             reason=note,
         )
+    elif action == "select_policy":
+        before = s["policy"]["version"]
+        reason = clean(request.form.get("reason", ""))
+        chosen = review_control.select(s, request.form.get("source"), reason)
+        log(
+            s,
+            "Policy selected",
+            "Policy version",
+            before,
+            chosen["version"],
+            reason,
+            chosen["source"],
+        )
+        s["audit"][-1]["source"] = chosen["source"]
     elif action == "resolve":
         k = request.form["key"]
         reason = clean(request.form["reason"])
@@ -1086,7 +1163,7 @@ def change(cid, action):
         ]
         if not candidates:
             abort(400, "Provide input evidence first.")
-        model = os.environ.get("BEDROCK_MODEL_ID")
+        model = None if s.get("access") else os.environ.get("BEDROCK_MODEL_ID")
         shortlist = [
             "Market cap at upper band",
             "Upper band P/E (PAT per pre-issue share)",
@@ -1178,6 +1255,7 @@ def change(cid, action):
             cid=cid,
             tab={
                 "upload": "Documents",
+                "select_policy": "Review",
                 "resolve": "Review",
                 "approve": "Outputs",
                 "correct": "Working",
@@ -1212,7 +1290,7 @@ def verified_source(key):
 @app.get("/case/<cid>/doc/<key>")
 def document(cid, key):
     doc = next((d for d in load(cid)["docs"] if d["hash"] == key), None)
-    if not doc:
+    if not doc or doc.get("metadata", {}).get("source_type") == "Template only":
         abort(404)
     if BUCKET:
         return redirect(
