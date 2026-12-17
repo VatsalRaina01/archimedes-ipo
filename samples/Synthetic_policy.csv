@@ -1,0 +1,15 @@
+field,value,evidence
+Policy version,Synthetic training policy 1,SYNTHETIC policy exercise for reviewer demonstration
+Verified free float,18,SYNTHETIC ownership schedule and training definition clause 1
+Bank holding,0.65,SYNTHETIC proposed holding as percentage of post issue shares
+Group allotment,48,SYNTHETIC group exposure after proposed allotment in crore
+Credit rating,AA,SYNTHETIC rating rationale section 1
+Rating outlook,Stable,SYNTHETIC rating rationale section 1
+Acquisition price,240,SYNTHETIC acquisition scenario
+Issuer limit,100,SYNTHETIC policy clause 2 in crore
+Issuer utilisation,61,SYNTHETIC issuer ledger in crore
+Annual limit,500,SYNTHETIC policy clause 3 in crore
+Annual utilisation,345,SYNTHETIC annual ledger in crore
+Exposure limit,300,SYNTHETIC policy clause 4 in crore
+Exposure utilisation,250,SYNTHETIC exposure ledger in crore
+Industry allotment,34,SYNTHETIC sector allotment after the proposal in crore

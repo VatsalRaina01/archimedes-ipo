@@ -1,0 +1,64 @@
+# Archimedes · IPO review desk
+
+**AUreka 2026 · Use Case 2 · Team Archimedes**
+
+Archimedes turns IPO filings into an Excel working, a draft investment committee note, an exception report and an audit trail. A reviewer can follow a number back to the source page, resolve conflicting evidence and see which calculations changed.
+
+![A fictional issuer with a group exposure exception and source-linked valuation](docs/overview.png)
+
+## Run locally
+
+Use **Python 3.11**. The default demo requires no API key, cloud account, OCR installation or model download.
+
+```sh
+git clone https://github.com/VatsalRaina01/archimedes-ipo.git
+cd archimedes-ipo
+python -m venv .venv
+```
+
+Activate the environment in PowerShell with `.\.venv\Scripts\Activate.ps1` or on macOS and Linux with `source .venv/bin/activate`. Then run
+
+```sh
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)**. The first launch processes three synthetic PDFs and one CSV. When starting from a ZIP, extract it and open the folder containing `app.py` before creating the environment.
+
+## Try a review in three minutes
+
+1. Choose **Start synthetic review exercise**. Two sources disagree on the upper price. Dependent calculations stay pending until a reviewer selects a value.
+2. In **Review**, open page 1 of [the sample offer](samples/Synthetic_Offer.pdf). Select **₹240**, enter the reason and save. The other figure, ₹235, comes from a conflicting snapshot.
+3. In **Overview**, check the ₹2,400 crore market cap and 32× earnings multiple. The simulated group exposure of ₹48 crore breaches the fictional ₹44 crore limit. Resolving the price leaves that exception open.
+4. In **Working**, search for `PAT FY2026`, inspect the page image and compare the 12.5% operating-revenue margin with the 12% total-income margin. Expand the 12 anchor allocations to check the top five lines' 63% share.
+5. In **Outputs**, generate the briefing and review the changes between revisions. Download the **Excel working**, **Word draft**, **exception CSV** and **audit CSV** for the same revision. Marking a draft reviewed acknowledges disclosed exceptions. It cannot authorize a trade.
+
+![Two sources give different prices and the reviewer must record a reason](docs/review.png)
+
+## How it works
+
+| Stage | Implementation |
+| --- | --- |
+| Evidence | PDFium reads embedded text and renders pages. CSV, policy JSON and supported exposure PPTX files have separate import paths. Each source has a SHA-256 digest. |
+| Working | Python Decimal calculations use explicit periods and units. Conflicts withhold affected values. Excel contains formulas alongside the application's results. |
+| Review | Flask and SQLite store versioned case snapshots. The optional local team mode separates analyst, reviewer and viewer permissions. |
+| Briefing | Templates work offline. Optional local Ollama or AWS Bedrock can select precomputed statements. Invalid selections fall back to templates. |
+| Exports | python-docx and openpyxl produce the draft and working. CSV reports preserve exceptions and review decisions. |
+
+## Verification
+
+```sh
+python verify_demo.py
+python verify_edges.py
+python verify_team.py
+```
+
+The smoke test checks the demo and a second issuer. The other two suites cover **38 controls and workflow tests**. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
+
+See the [operator guide](docs/guide.md) for input formats, evidence requests, individual logins, optional offline Hindi and English OCR, local model setup and the timing study.
+
+## Scope and data handling
+
+The example issuer, policy thresholds, exposure figures and scenarios are fictional. The public repository excludes organizer materials, real filings, private configurations, credentials and user databases. Upload only public or synthetic material you are permitted to use.
+
+The default server binds to loopback and uses a single local identity. Keep it off public interfaces. Team mode shares one register. Accounts do not isolate cases. The optional cloud adapter is a deployment example and requires separate validation. This prototype provides decision support and leaves all investment decisions to authorized people.

@@ -1,0 +1,45 @@
+*{box-sizing:border-box}
+:root{--ink:#143b35;--muted:#516962;--line:#d8e0d9;--green:#125e4b;--paper:#f4f6f3}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.52 "Segoe UI",Arial,sans-serif}
+header,.spread{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem}
+header{background:#103b35;color:white;padding:15px max(calc((100% - 1120px)/2),5vw);border-bottom:3px solid #b8d29a}
+header strong{font:28px Georgia}header small{font-size:12px;color:#d4e8b5}header a{color:white;text-decoration:none}
+main{width:min(90%,1120px);margin:auto;padding:36px 0 54px}h1,h2{font-family:Georgia,serif;font-weight:normal;line-height:1.18}
+h1{font-size:clamp(31px,4vw,46px);margin:10px 0 17px;letter-spacing:-.028em;overflow-wrap:anywhere}
+h2{font-size:26px;margin:0 0 14px}.spread h2{margin:0}p{margin:.65em 0;overflow-wrap:anywhere}
+small,footer{font:600 12px/1.5 "Segoe UI",sans-serif;letter-spacing:.12em;color:var(--muted)}
+section,.cards a{background:white;border:1px solid var(--line);border-radius:8px;padding:24px;margin:18px 0;min-width:0}
+.demo{background:#e5eee8;border-left:4px solid #246854}.demo h2{margin-top:10px}.demo p{max-width:680px}
+a{color:var(--green);text-underline-offset:3px;overflow-wrap:anywhere}
+nav{display:flex;flex-wrap:wrap;border-bottom:1px solid #c9d4cc;gap:25px}
+nav a{padding:10px 0;text-decoration:none}nav a.on{font-weight:700;border-bottom:3px solid #18684f}
+sup{border-radius:12px;background:#f8e0d6;color:#89371b;padding:1px 6px;font-size:11px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:20px 0 0}
+.cards a{margin:0;color:var(--ink);text-decoration:none;padding:18px 21px}
+.cards a:hover{border-color:var(--green)}.cards strong{display:block;font:34px/1.2 Georgia;margin-top:6px;font-variant-numeric:tabular-nums}
+.cards em{font:normal 15px "Segoe UI",sans-serif}.cards span,.summary,.spread span{color:var(--muted)}
+article,details{padding:12px 0;border-bottom:1px solid #e2e8e4;overflow-wrap:anywhere}
+article:last-child,details:last-child{border:0}article p{margin:6px 0 0}
+summary{cursor:pointer;font-weight:600;color:var(--green)}details[open]>summary{margin-bottom:9px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%}td,th{min-width:112px;padding:10px 13px;vertical-align:top;text-align:left;border-bottom:1px solid #dce6df}
+th{background:#edf3ef;color:#496759;font-size:13px}tr:target,article:target{background:#fff2d5}td details{padding:0}td details[open]{min-width:230px}
+.number{font-variant-numeric:tabular-nums;white-space:nowrap}button,input,select{font:inherit;border-radius:5px;padding:9px 12px;border:1px solid #a7bbb1;max-width:100%;background:white;color:var(--ink)}
+button{background:#175441;color:white;border-color:#175441;cursor:pointer;font-weight:600}
+button:hover{background:#0a4135}button:disabled{opacity:.68;cursor:wait}
+.line{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin:14px 0}
+label{max-width:100%;font-weight:500}label input:not([type=radio]),label select{display:block;margin-top:4px;width:100%}
+input[type=file]{max-width:490px}#fieldSearch{max-width:480px}form{margin-top:14px}
+.tag{display:inline-block;border-radius:4px;font-size:13px;padding:3px 9px;margin-right:6px;font-weight:600;white-space:nowrap;color:#88570b;background:#fff2d5}
+.high{background:#fbe5dc;color:#8d311b}.advisory,.pass{background:#e0f2e8;color:#16593e}
+.notice,blockquote{border-left:3px solid #aab87c;background:#f2f3e5;padding:13px 18px;margin:12px 0}
+footer{padding-top:18px;text-align:center}code{background:#ecf2ea;padding:3px 6px}
+:focus-visible{outline:3px solid #cb9130;outline-offset:3px}
+@media(max-width:720px){main{padding:24px 0}section{padding:16px}.cards{grid-template-columns:1fr;gap:7px}.cards a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px}.cards strong{margin:0;font-size:23px;white-space:nowrap}.cards em{font-size:12px}nav{gap:0;justify-content:space-between}nav a{font-size:13px}.line label{width:100%}td{font-size:14px}header strong{font-size:24px}}
+@media print{nav,button,form,header a{display:none}section{break-inside:auto}.scroll{overflow:visible}tr{break-inside:avoid}}
+
+button.outline{background:white;color:#175441}button.outline:hover{background:#f4f9ef}
+
+.warning{border-left:4px solid #b74c29;background:#fff9f6}
+.revise{display:block;margin-top:12px;padding:5px 12px}
+.metric[hidden],.fact[hidden]{display:none}
+#metricSearch{min-width:min(300px,65vw)}

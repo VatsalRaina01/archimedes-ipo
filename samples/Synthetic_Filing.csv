@@ -1,0 +1,16 @@
+field,value,evidence
+Issuer name,Synthetic Orchard Limited,Fictional issuer profile
+Issue type,Offer for sale only,Fictional selling shareholder notice
+EPS FY2026,7.50,Basic EPS in the demo accounts
+Diluted EPS FY2026,7.20,Diluted EPS in the demo accounts
+PAT FY2026,750.00,Second synthetic disclosure for cross-check
+EBITDA FY2026,1140.00,Illustrative earnings reconciliation
+Operating cash flow FY2026,640.00,Illustrative cash flow statement
+Net worth FY2026,3800.00,Illustrative balance sheet
+Total Assets FY2026,5500.00,Illustrative balance sheet
+Total Equity FY2026,3800.00,Illustrative balance sheet
+Total Liabilities FY2026,1700.00,Illustrative balance sheet
+Borrowings FY2026,820.00,Illustrative financing note
+Cash and equivalents FY2026,440.00,Illustrative bank balances
+Maximum QIB bid shares,4300000,Demo allocation schedule
+Risks,Seasonal orders and supplier concentration may delay deliveries.,Illustrative risk factors

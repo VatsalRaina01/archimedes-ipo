@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Archimedes</title><link rel="stylesheet" href="/static/desk.css"></head>
+<body><header><strong>Archimedes <small>DCM</small></strong></header>
+<main style="max-width:490px"><section><small>INVESTMENT OPERATIONS</small><h1>Sign in</h1>
+{% if failed %}<p class="notice" role="alert">Check your credentials and try again.</p>{% endif %}
+<form method="post"><input type="hidden" name="token" value="{{session.token}}">
+{% if g.team %}<p><label>Username<input autocomplete="username" name="username" required maxlength="40"></label></p>{% endif %}
+<p><label>Password<input type="password" name="password" autocomplete="current-password" required></label></p><button>Sign in</button></form></section></main></body></html>

@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Archimedes single-team IPO review sandbox
+Parameters:
+  ReviewerPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  SessionKey:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  Owner:
+    Type: String
+Globals:
+  Function:
+    Runtime: python3.11
+    Architectures: [x86_64]
+    MemorySize: 2048
+    Timeout: 120
+    Tags:
+      Project: Archimedes
+      Owner: !Ref Owner
+Resources:
+  Store:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      LifecycleConfiguration:
+        Rules:
+          - {Id: RemoveUploadParts, Prefix: staging/, Status: Enabled, ExpirationInDays: 1}
+      Tags:
+        - {Key: Project, Value: Archimedes}
+        - {Key: Owner, Value: !Ref Owner}
+  DeadLetters:
+    Type: AWS::SQS::Queue
+  Jobs:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 5400
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetters.Arn
+        maxReceiveCount: 3
+  Web:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: cloud.handler
+      Environment:
+        Variables:
+          CASE_BUCKET: !Ref Store
+          QUEUE_URL: !Ref Jobs
+          ARCHIMEDES_DATA: /tmp/archimedes
+          SESSION_KEY: !Ref SessionKey
+          REVIEW_PASSWORD: !Ref ReviewerPassword
+      Policies:
+        - S3CrudPolicy: {BucketName: !Ref Store}
+        - SQSSendMessagePolicy: {QueueName: !GetAtt Jobs.QueueName}
+      Events:
+        Home:
+          Type: HttpApi
+          Properties: {Path: /, Method: GET}
+        Routes:
+          Type: HttpApi
+          Properties: {Path: '/{proxy+}', Method: ANY}
+  Worker:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: cloud.handler
+      Timeout: 900
+      Environment:
+        Variables:
+          CASE_BUCKET: !Ref Store
+          ARCHIMEDES_DATA: /tmp/archimedes
+          ENABLE_TEXTRACT: 'yes'
+      Policies:
+        - S3CrudPolicy: {BucketName: !Ref Store}
+        - Statement:
+            - Effect: Allow
+              Action: textract:DetectDocumentText
+              Resource: '*'
+      Events:
+        Process:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt Jobs.Arn
+            BatchSize: 1
+            FunctionResponseTypes: [ReportBatchItemFailures]
+  WebLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Web}
+      RetentionInDays: 7
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Worker}
+      RetentionInDays: 7
+Outputs:
+  ReviewDesk:
+    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/

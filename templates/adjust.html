@@ -1,0 +1,20 @@
+{% if s.version==latest and s.docs %}
+<section id="adjust">
+{% for action,title in [('correct','Record a sourced correction'),('add','Add missing evidence')] %}
+{% if action=='add' or s.facts %}
+<details><summary>{{title}}</summary>
+<form method="post" action="/case/{{s.id}}/{{action}}">{{controls()}}
+<div class="line">
+{% if action=='correct' %}
+<label>Field<select name="key">{% for k in s.facts|sort if not k.startswith(('Top 5 anchor','Top 10 anchor','Peer P/E ')) and not s.facts[k].allocations %}<option>{{k}}</option>{% endfor %}</select></label>
+{% else %}
+<label>Field<input name="key" list="missing" required placeholder="e.g. PAT FY2026"><datalist id="missing">{% for k in fields if k not in s.facts %}<option value="{{k}}">{% endfor %}</datalist></label>
+{% endif %}
+<label>{{'Revised value' if action=='correct' else 'Value'}}<input required name="value" maxlength="4000"></label></div>
+<div class="line">
+<label>Source document<select name="source">{% for d in s.docs if not d.name.lower().endswith('.json') %}<option value="{{d.hash}}">{{d.name}}</option>{% endfor %}</select></label>
+<label>PDF page, slide or CSV row<input required type="number" min="1" name="page"></label></div>
+<div class="line"><label>Supporting passage<input required name="excerpt" maxlength="4000" placeholder="Source excerpt"></label><label>Reason<input required name="reason" maxlength="4000" placeholder="Reason for correction"></label><button>{{'Save revision' if action=='correct' else 'Add cited value'}}</button></div>
+<p>Use the original field unit. Annual financials use INR Mn and per-share amounts use INR. Use YYYY-MM-DD for dates. The reviewer must verify the quoted passage.</p>
+</form></details>
+{% endif %}{% endfor %}</section>{% endif %}

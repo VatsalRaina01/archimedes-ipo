@@ -1,0 +1,45 @@
+{
+  "segment": "Mainboard",
+  "version": "Synthetic training policy 1",
+  "rules": {
+    "Market cap": {
+      "op": ">=",
+      "threshold": 1250,
+      "clause": "Training clause 1"
+    },
+    "Free float": {
+      "op": ">=",
+      "threshold": 14,
+      "clause": "Training clause 2"
+    },
+    "Bank holding": {
+      "op": "<",
+      "threshold": 2.5,
+      "clause": "Training clause 3"
+    },
+    "Group concentration": {
+      "op": "<=",
+      "threshold": 44,
+      "clause": "Training clause 4"
+    },
+    "Industry concentration": {
+      "op": "<=",
+      "threshold": 72,
+      "clause": "Training clause 5"
+    },
+    "Profitability": {
+      "years": 2,
+      "tech_years": 1,
+      "clause": "Training clause 6"
+    },
+    "Rating": {
+      "minimum": "A",
+      "outlook": "Stable",
+      "clause": "Training clause 7"
+    },
+    "Stop loss": {
+      "percent": 8,
+      "clause": "Training clause 8"
+    }
+  }
+}
