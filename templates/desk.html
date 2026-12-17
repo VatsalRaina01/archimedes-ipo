@@ -3,8 +3,49 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{s.name if s else 'Case register'}} · Archimedes</title>
 <link rel="stylesheet" href="/static/desk.css"></head>
-<body><header><strong>Archimedes <small>DCM</small></strong><a href="/">Case register</a>{% if session.actor %}<form method="post" action="/logout">{{session.actor}} · {{g.role if g.team else 'Shared demo'}} &nbsp; <input type="hidden" name="token" value="{{session.token}}"><button>Sign out</button></form>{% endif %}</header>
+{% macro icon(name) -%}
+{% set paths = {
+'Overview':'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
+'Documents':'M4 3h10l5 5v13H4z M14 3v6h5 M8 13h7 M8 17h5',
+'Working':'M3 4h18v16H3z M3 9h18 M3 14h18 M10 9v11',
+'Review':'M8 5H4v16h16V5h-4 M8 3h8v4H8z M8 14l3 3 5-6',
+'Outputs':'M4 15v5h16v-5 M12 3v12 M7 10l5 5 5-5',
+'Cases':'M3 6h7l2 2h9v12H3z M3 10h18',
+'History':'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
+'Search':'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6',
+'Next':'M5 12h14 M13 6l6 6-6 6',
+'Open':'M6 18L18 6 M7 6h11v11',
+'Warn':'M11 4 2 20h20L13 4z M12 10v4 M12 17h.01',
+'Comment':'M4 4h16v13h-9l-5 4v-4H4z M8 9h8 M8 13h5'
+} %}
+<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{paths[name]}}"/></svg>
+{%- endmacro %}
+<body class="desk">
+<aside class="rail">
+<a class="brand" href="/" aria-label="Archimedes home"><svg width="29" height="30" viewBox="0 0 30 30" aria-hidden="true"><path fill="#64dfc6" d="M0 26 12 3h6L6 26z"/><path fill="white" d="M16 12 19 6l11 20h-7zM10 26l4-8h5l-4 8z"/></svg>Archimedes</a>
+<a class="cases {{'active' if not s}}" href="/">{{icon('Cases')}} Case register</a>
+{% if s %}
+<div class="railtitle">IPO appraisal</div>
+<nav aria-label="Appraisal">
+{% for n in ['Overview','Documents','Working','Review','Outputs'] %}
+<a class="{{'on' if tab==n}}" {% if tab==n %}aria-current="page"{% endif %} href="?v={{s.version}}&tab={{n}}">{{icon(n)}}{{n}}{% if n=='Review' and counts.High %}<sup title="High priority">{{counts.High}}</sup>{% endif %}</a>
+{% endfor %}
+</nav>
+<div class="tools"><div class="railtitle">Case tools</div>
+{% if can('source') and s.docs|selectattr('name','pdf_name')|list %}<a href="?v={{s.version}}&tab=Working#lookup">{{icon('Search')}} Find a passage</a>{% endif %}
+<a href="?v={{s.version}}&tab=Outputs#history">{{icon('History')}} Revision history</a>
+</div>
+{% endif %}
+<div class="identity">
+<span class="initial">{{(session.actor or 'Local analyst')[:1]|upper}}</span>
+<div><b>{{session.actor or 'Local analyst'}}</b><span>{{g.role|title if g.team else ('Shared demo' if cloud else 'Local workspace')}}</span></div>
+{% if session.actor %}<form method="post" action="/logout"><input type="hidden" name="token" value="{{session.token}}"><button>Sign out</button></form>{% endif %}</div>
+</aside>
 <main>
+<div class="top">
+<div><a href="/">IPO cases</a>{% if s %}<i>/</i>{{s.kind}}<i>/</i><b>{{tab}}</b>{% else %}<i>/</i><b>Register</b>{% endif %}</div>
+{% if s %}<div class="state">{% if synthetic %}<span class="synthetic">Synthetic inputs</span>{% endif %}<a href="?v={{s.version}}&tab=Outputs#history">{{icon('History')}} Revision {{s.version}}</a><span class="phase {{'done' if s.approved}}">{{'Reviewed draft' if s.approved else 'Working draft'}}</span></div>{% endif %}
+</div>
 {% macro controls() %}<input type="hidden" name="token" value="{{session.token}}"><input type="hidden" name="version" value="{{s.version if s else 0}}">{% endmacro %}
 {% macro source(f) %}
 {% for d in s.docs if d.hash==f.source %}
@@ -13,7 +54,7 @@
 {% endmacro %}
 {% macro status(value) %}<span class="tag {{ "pass" if value=="Pass" else severity(value)|lower }}">{{value}}</span>{% endmacro %}
 {% if not s %}
-<small>INVESTMENT OPERATIONS</small><h1>IPO case register</h1>
+<h1 class="home">IPO case register</h1>
 <p>Review a filing, check the financial working and prepare a draft for committee review.</p>
 {% if not cloud and can('create') %}<section class="demo"><small>REFERENCE CASE &nbsp; / &nbsp; FICTIONAL ISSUER</small>
 <h2>Synthetic Orchard Limited</h2>
@@ -30,9 +71,15 @@
 <label>Segment<select name="kind"><option>Mainboard</option><option>SME</option></select></label><button>Create case</button></form></section>{% endif %}
 {% else %}
 {% set current=s.version==latest %}
-<small>{{s.kind|upper}} &nbsp; / &nbsp; REVISION {{s.version}} &nbsp; / &nbsp; {{'REVIEWED DRAFT' if s.approved else 'WORKING DRAFT'}}{% if synthetic %} &nbsp; / &nbsp; SYNTHETIC INPUTS{% endif %}</small>
-<h1>{{s.name}}</h1>
-<nav aria-label="Appraisal">{% for n in ['Overview','Documents','Working','Review','Outputs'] %}<a class="{{'on' if tab==n}}" {% if tab==n %}aria-current="page"{% endif %} href="?v={{s.version}}&tab={{n}}">{{n}}{% if n=='Review' and counts.High %} <sup>{{counts.High}}</sup>{% endif %}</a>{% endfor %}</nav>
+<div class="heading">
+ <div><h1>{{s.name}}</h1><p class="metadata">
+ {% if s.facts.get('Symbol') %}<b>{{s.facts['Symbol'].value}}</b><i>·</i>{% endif %}
+ {{s.facts.get('Issue type',{}).get('value',s.kind+' IPO')}}<i>·</i>
+ <a href="?v={{s.version}}&tab=Documents">{{s.docs|length}} documents</a><i>·</i>
+ <a href="?v={{s.version}}&tab=Working#sources">{{s.facts|length}} sourced inputs</a>
+ </p></div>
+ {% if tab!='Outputs' %}<a class="action" href="?v={{s.version}}&tab=Outputs">{{icon('Outputs')}} Review pack</a>{% endif %}
+ </div>
 {% if not current %}<p class="notice">Historical revision · Read only · <a href="?tab={{tab}}">Open current working</a></p>{% endif %}
 {% if s.docs and s.docs[0].observations is undefined %}<p class="notice">Legacy intake. Original source rows and updated extraction are available in a fresh case. <a href="/">Case register</a></p>{% endif %}
 {% if mismatch %}
@@ -41,21 +88,61 @@
 {% if current and can('align') %}<form class="line" action="/case/{{s.id}}/align" method="post">{{controls()}}<label>Reason for renaming<input required name="reason" maxlength="500"></label><button>Use issuer name from evidence</button></form>{% endif %}</section>
 {% endif %}
 {% if tab=='Overview' %}
-<div class="cards">
-{% for key,label in [('Market cap at upper band','Market cap · upper band'),('Upper band P/E (PAT per pre-issue share)','P/E · PAT per pre-issue share'),('Top 5 anchor lines concentration','Top 5 anchor lines')] %}
+<div class="figures">
+{% for key,label in [('Market cap at upper band','Market cap · upper band'),('Upper band P/E (PAT per pre-issue share)','P/E · PAT per pre-issue share'),('OFS value at upper band','Offer for sale'),('Top 5 anchor lines concentration','Top 5 anchor lines')] %}
 {% set m=selected.get(key) %}
-<a href="?v={{s.version}}&tab=Working#calc-{{key|urlencode}}"><span>{{label}}</span><strong>{% if m and m.value is not none %}{{"{:,.2f}".format(m.value|float)}} <em>{{m.unit}}</em>{% else %}Pending{% endif %}</strong></a>
+<a href="?v={{s.version}}&tab=Working#calc-{{key|urlencode}}" title="Inspect {{key}}">
+<span>{{label}} {{icon('Open')}}</span>
+<strong>{% if m and m.value is not none %}{{"{:,.2f}".format(m.value|float)}}<em>{{m.unit}}</em>{% else %}<em>Pending</em>{% endif %}</strong>
+</a>
 {% endfor %}</div>
-<section class="overview">
-<div class="spread"><h2>Review priorities</h2><a href="?v={{s.version}}&tab=Review">Review all {{issues|length}} items →</a></div>
-<p class="summary">{{s.docs|length}} documents &nbsp; · &nbsp; {{s.facts|length}} sourced inputs &nbsp; · &nbsp; {{counts.High}} high priority &nbsp; · &nbsp; {{counts.Review}} to review &nbsp; · &nbsp; {{counts.Advisory}} advisory</p>
-{% if not s.docs %}<a href="?tab=Documents">Add the first evidence file →</a>{% endif %}
-{% for k,st,why in issues if severity(st)=='High' %}{% if loop.index<=3 %}<article>{{status(st)}} <b>{{k}}</b><p>{{why}}</p></article>{% endif %}{% endfor %}
-{% if not counts.High and s.facts %}<p>Verify the sources and outstanding policy requirements before sharing a draft.</p>{% endif %}
+
+<div class="columns">
+<div>
+<section class="policy">
+<div class="spread"><h2>Policy checks <span class="total">{{checks|length}}</span></h2>
+<div class="filters" aria-label="Filter policy checks"><button type="button" aria-pressed="true" data-filter="all">All</button><button type="button" aria-pressed="false" data-filter="exceptions">Exceptions</button></div></div>
+<p class="sub">{{s.policy.version if s.policy else 'Policy version pending'}} · Fictional defaults</p>
+<div class="scroll"><table>
+<thead><tr><th>Control</th><th>Requirement</th><th class="right">Observed</th><th>Result</th></tr></thead>
+<tbody>{% for c in checks %}
+{% set rule=c.rule.split(' · ') %}
+{% set short=rule[1] if rule[0]=='Simulation' and rule|length>1 else rule[0] %}
+<tr class="check {{'breach' if severity(c.status)=='High'}}" data-pass="{{1 if c.status=='Pass' else 0}}">
+<td><b>{{c.name}}</b></td>
+<td><details><summary>{{short|truncate(50,true,'…')|replace('>=','≥')|replace('<=','≤')}}</summary><p>{{c.rule}}</p></details></td>
+<td class="right">{{c.observed or '—'}}</td><td>{{status(c.status)}}</td>
+</tr>{% endfor %}</tbody></table></div>
+<p class="muted" id="policyHelp">Expand a requirement to see its basis and source.</p>
 </section>
-<section><h2>Policy working</h2><p>Illustrative simulation. All default assumptions are fictional.</p><p>{{s.kind}} · {{s.policy.version if s.policy else 'Confirm the applicable policy version before relying on conditional results.'}}</p>
-<div class="scroll"><table><tr><th>Control</th><th>Threshold and basis</th><th>Observed</th><th>Result</th></tr>
-{% for c in checks %}<tr><td><b>{{c.name}}</b></td><td>{{c.rule}}</td><td>{{c.observed or '—'}}</td><td>{{status(c.status)}}</td></tr>{% endfor %}</table></div></section>
+</div>
+<div>
+<section class="queue"><div class="spread"><h2>Review queue</h2><a href="?v={{s.version}}&tab=Review#outstanding">All {{issues|length}} {{icon('Next')}}</a></div>
+{% if issues %}<div class="meter" aria-hidden="true">{% for n in [counts.High,counts.Review,counts.Advisory] %}<i style="flex:{{n}}"></i>{% endfor %}</div>
+<div class="legend">{% for n,level in [('High','High priority'),('Review','To review'),('Advisory','Advisory')] %}<a href="?v={{s.version}}&tab=Review#level-{{n}}"><b>{{counts[n]}}</b>{{level}}</a>{% endfor %}</div>{% endif %}
+{% for k,st,why in issues if severity(st)=='High' %}{% if loop.index<=2 %}
+<a class="attention" href="?v={{s.version}}&tab=Review#{{'decisions' if k in s.conflicts else 'level-High'}}">{{icon('Warn')}}<div><b>{{k}}</b><p>{{why.split(' · ')[0]|replace('against <=','against a limit of')|replace('against >=','against a minimum of')}}</p></div>{{icon('Next')}}</a>
+{% endif %}{% endfor %}
+{% if not s.docs %}<a href="?tab=Documents">Add the first evidence file →</a>{% elif not counts.High %}<p>No high-priority items. Check the remaining evidence before sharing a draft.</p>{% endif %}
+</section>
+{% set years=namespace(values=[]) %}
+{% for key in s.facts|sort if key.startswith('Revenue FY') and key|length==14 %}{% set years.values=years.values + [key] %}{% endfor %}
+{% if years.values %}
+{% set series=years.values[-3:] %}
+{% set peak=namespace(value=0) %}
+{% for key in series %}{% set peak.value=[peak.value,s.facts[key].value|float]|max %}{% endfor %}
+<section class="trend"><div class="spread"><h2>Operating revenue</h2><span>INR Mn</span></div>
+<div class="bars">
+{% for key in series %}{% set amount=s.facts[key].value|float %}
+<a href="?v={{s.version}}&tab=Working#fact-{{key|urlencode}}" title="Inspect {{key}}">
+<b>{{'{:,.2f}'.format(amount)}}</b>
+<div class="bar" style="height:{{(amount*94 / peak.value) if peak.value>0 else 0}}px"></div>
+<span>FY{{key[-4:]}}</span>
+</a>{% endfor %}</div>
+{% set annual=selected.get('Revenue growth FY'+series[-1][-4:]) %}
+{% if annual and annual.value is not none %}<a class="growth" href="?v={{s.version}}&tab=Working#calc-{{annual.key|urlencode}}">FY{{series[-1][-4:]}} growth <b>{{'{:+.2f}'.format(annual.value|float)}}%</b></a>{% endif %}
+</section>{% endif %}
+</div></div>
 {% elif tab=='Documents' %}
 {% if request.args.get('duplicate') %}<p class="notice">Already on file. No new revision was created.</p>{% endif %}
 {% if current and can("upload") %}<section><h2>Add evidence</h2>
@@ -99,29 +186,64 @@
 <section id="sources"><h2>Source observations</h2>
 <p>Confidence is an ordinal review aid. A single passage or OCR result scores 1, a structured match scores 2 and corroborated evidence or a reviewer choice scores 3.</p>
 <label>Find a field<input type="search" id="fieldSearch" placeholder="Search by name or value"></label>
-{% for k,f in s.facts.items() %}<details class="fact"><summary>{{k}} · {{f.value|truncate(100)}} {{f.unit if f.unit!='text'}}</summary><p>{{quality(f)}}</p>{% if f.unit=='text' and f.value!=f.excerpt %}<p>{{f.value}}</p>{% endif %}<blockquote>{{f.excerpt}}</blockquote>{{source(f)}}
+{% for k,f in s.facts.items() %}<details class="fact" id="fact-{{k}}"><summary>{{k}} · {{f.value|truncate(100)}} {{f.unit if f.unit!='text'}}</summary><p>{{quality(f)}}</p>{% if f.unit=='text' and f.value!=f.excerpt %}<p>{{f.value}}</p>{% endif %}<blockquote>{{f.excerpt}}</blockquote>{{source(f)}}
 {% if can('source') and (s.docs|selectattr('hash','equalto',f.source)|first).name.lower().endswith('.pdf') %} · <a target="_blank" rel="noopener" href="{{url_for('evidence',cid=s.id,v=s.version,field=k)}}">View page image</a>{% endif %}
 {% if current and can('correct') and not k.startswith(('Top 5 anchor','Top 10 anchor','Peer P/E ')) and not f.allocations %}
 <button type="button" class="outline revise" data-key="{{k}}" data-source="{{f.source}}" data-page="{{f.page}}" data-value="{{f.value}}" data-excerpt="{{f.excerpt}}">Correct this field</button>{% endif %}
 {% for match in f.matches %}<p>Same value · {{source(match)}}</p>{% endfor %}</details>{% endfor %}</section>
 {% elif tab=='Review' %}
-<section><h2>Source decisions</h2><p>Check the RHP first, then official updates. Use the anchor filing for allocations and the approved policy for limits. Each selection requires a reason.</p>
-{% for k,opts in s.conflicts.items() %}<form method="post" action="/case/{{s.id}}/resolve">{{controls()}}<h3>{{k}}</h3><input type="hidden" name="key" value="{{k}}">
-{% for f in opts %}<p><label><input type="radio" {% if not current or not can('resolve') %}disabled{% endif %} name="choice" value="{{loop.index0}}" required> <b>{{f.value}} {{f.unit}}</b> · {{f.excerpt}}</label> {{source(f)}}</p>{% endfor %}
-{% if current and can('resolve') %}<input name="reason" required placeholder="Reason for selection"><button>Save decision</button>{% endif %}</form>
-{% else %}<p>No competing values for the same field in this revision.</p>{% endfor %}</section>
-<section><h2>Reviewer comments</h2>{% if current and can("comment") %}<form class="line" method="post" action="/case/{{s.id}}/comment">{{controls()}}<label>Topic<input name="key" value="Case" required maxlength="120"></label><label>Assessment<input name="reason" required placeholder="Finding or follow-up" maxlength="4000"></label><button>Record comment</button></form>{% endif %}
-{% for e in s.audit|reverse if e.action=='Reviewer comment' %}<p><b>{{e.field}}</b> · {{e.reason}} · v{{e.version}}</p>{% endfor %}</section>
+<div class="columns reviewgrid">
+<div>
+<section id="decisions">
+<div class="spread"><h2>Source decisions <span class="total">{{s.conflicts|length}}</span></h2>{% if s.conflicts %}<span class="urgent">Conflicting evidence</span>{% endif %}</div>
+{% for k,opts in s.conflicts.items() %}
+<form class="decision" method="post" action="/case/{{s.id}}/resolve">{{controls()}}
+<h3>{{k}}</h3><input type="hidden" name="key" value="{{k}}">
+<p class="sub">{% if current and can('resolve') %}Check the original sources, then select the value to use in calculations.{% else %}Calculations using this field are on hold.{% endif %}</p>
+{% for f in opts %}
+<div class="choice">
+<label><input type="radio" {% if not current or not can('resolve') %}disabled{% endif %} name="choice" value="{{loop.index0}}" required>
+<b>{{f.value}} <span>{{f.unit}}</span></b><span class="quote">{{f.excerpt}}</span></label>
+<div class="citation">{{icon('Documents')}} {{source(f)}}</div>
+</div>
+{% endfor %}
+{% if current and can('resolve') %}<label class="reason">Decision rationale<input name="reason" required placeholder="Reason for selection" maxlength="4000"></label>
+<div class="spread"><span>{{icon('History')}} Saved in the audit trail</span><button>Save decision</button></div>
+{% endif %}</form>
+{% else %}<p>There are no competing values in this revision.</p>{% endfor %}
+</section>
+
+<section class="comments"><h2>Reviewer comments</h2>{% if current and can("comment") %}
+<form class="line" method="post" action="/case/{{s.id}}/comment">{{controls()}}<label>Topic<input name="key" value="Case" required maxlength="120"></label><label>Assessment<input name="reason" required placeholder="Finding or follow-up" maxlength="4000"></label><button>Record comment</button></form>{% endif %}
+{% for e in s.audit|reverse if e.action=='Reviewer comment' %}<article><b>{{e.field}}</b><p>{{e.reason}}</p><small>{{e.reviewer}} · Revision {{e.version}}</small></article>{% endfor %}</section>
+</div>
+<div>
+{% if s.conflicts %}
+{% set impact=namespace(rows=[]) %}
+{% for m in metrics %}{% if m.inputs|select('in',s.conflicts)|list %}{% set impact.rows=impact.rows+[m] %}{% endif %}{% endfor %}
+{% if impact.rows %}<section class="impact"><div class="spread"><h2>Calculations on hold</h2><span class="total">{{impact.rows|length}}</span></div>
+<p class="sub">These calculations depend on disputed inputs.</p>
+{% for m in impact.rows[:5] %}<a href="?v={{s.version}}&tab=Working#calc-{{m.key|urlencode}}">{{m.key}}{{icon('Open')}}</a>{% endfor %}
+{% if impact.rows|length>5 %}<details><summary>Show {{impact.rows|length-5}} more</summary>{% for m in impact.rows[5:] %}<a href="?v={{s.version}}&tab=Working#calc-{{m.key|urlencode}}">{{m.key}}{{icon('Open')}}</a>{% endfor %}</details>{% endif %}
+</section>{% endif %}{% endif %}
+<section class="activity">
+<div class="spread"><h2>Recent activity</h2><a href="?v={{s.version}}&tab=Outputs#history">History {{icon('Next')}}</a></div>
+{% for e in s.audit|reverse %}{% if loop.index<=4 %}
+<div class="event"><a href="?v={{e.version}}&tab=Outputs">v{{e.version}}</a>
+<div><b>{{e.action}}</b><p>{{e.field or e.reviewer}}</p></div></div>
+{% endif %}{% endfor %}</section>
+</div>
+</div>
 <section><details><summary>Policy and exposure evidence · {{requests|selectattr(2,'equalto','Missing')|list|length}} missing</summary>
 <p>These requests support different scenarios. Confirm applicability, scope, dates and authority separately. Only public or simulated inputs belong on this desk.</p>
 {% if can('export') %}<a href="/case/{{s.id}}/requests/{{s.version}}">Download evidence request CSV</a><p>Keep only relevant rows. Fill value and evidence before importing a public or simulated response. Provide the owner and date on upload.</p>{% endif %}
 <div class="scroll"><table><tr><th>Input</th><th>Suggested owner</th><th>Next check</th><th>File</th></tr>
 {% for key,owner,why,doc in requests %}<tr><td>{{key}}</td><td>{{owner}}</td><td>{{why}}</td><td>{{doc.name if doc else '—'}}</td></tr>{% endfor %}</table></div></details></section>
-<section><div class="spread"><h2>Outstanding items</h2>{% if can("add") and current and s.docs %}<a href="?v={{s.version}}&tab=Working#adjust">Check or add a field →</a>{% endif %}</div>
-{% for level in ['High','Review','Advisory'] %}<details {% if level=='High' or (not counts.High and level=='Review') %}open{% endif %}><summary>{{level}} · {{counts[level]}} items</summary>
+<section id="outstanding"><div class="spread"><h2>Outstanding items</h2>{% if can("add") and current and s.docs %}<a href="?v={{s.version}}&tab=Working#adjust">Check or add a field →</a>{% endif %}</div>
+{% for level in ['High','Review','Advisory'] %}<details id="level-{{level}}" {% if level=='High' or (not counts.High and level=='Review') %}open{% endif %}><summary>{{level}} · {{counts[level]}} items</summary>
 {% for k,st,why in issues if severity(st)==level %}<article>{{status(st)}} <b>{{k}}</b><p>{{why}}</p></article>{% endfor %}</details>{% endfor %}</section>
 {% else %}
-<section><h2>Revision {{s.version}} review pack</h2><p>{{'Reviewed draft' if s.approved else 'Draft awaiting review'}} · {{issues|length}} outstanding items · {{counts.High}} high priority</p>
+<section class="pack"><h2>Revision {{s.version}} review pack</h2><p>{{'Reviewed draft' if s.approved else 'Draft awaiting review'}} · {{issues|length}} outstanding items · {{counts.High}} high priority</p>
 {% if can("export") %}{% for k,title in [('working','IPO Working · Excel'),('note','Draft IC Note · Word'),('exceptions','Exception Report · CSV'),('audit','Audit Trail · CSV')] %}<article><a href="/case/{{s.id}}/export/{{s.version}}/{{k}}">{{title}} ↓</a></article>{% endfor %}
 {% else %}<p>Export is available to analysts and reviewers.</p>{% endif %}
 {% if blockers %}<p class="notice">Resolve blocking items ({{blockers|length}}) in <a href="?v={{s.version}}&tab=Review">Review</a> before marking this draft reviewed.</p>
@@ -132,10 +254,26 @@
 <div class="scroll"><table><tr><th>Calculation</th><th>Earlier</th><th>Current</th><th>Unit</th></tr>
 {% for k,a,b,unit in metric_changes %}<tr><td>{{k}}</td><td>{{a or 'Pending'}}</td><td><b>{{b or 'Pending'}}</b></td><td>{{unit}}</td></tr>{% endfor %}</table></div></section>{% endif %}
 <section><h2>Changes from previous revision</h2>{% for k,a,b in changes %}<article>{{k}} · {{a or "Pending"}} → {{b or "Pending"}}</article>{% else %}<p>No changed input values.</p>{% endfor %}</section>
-<section><h2>Revision history</h2>{% for e in s.audit|reverse %}<article><a href="?v={{e.version}}&tab=Outputs">v{{e.version}}</a> · {{e.action}} · {{e.field}}<p>{{e.before}} → {{e.after}} {{e.reason}}</p><small>{{e.reviewer}} · {{e.time}}</small></article>{% endfor %}</section>
+<section id="history"><h2>Revision history</h2>{% for e in s.audit|reverse %}<article><a href="?v={{e.version}}&tab=Outputs">v{{e.version}}</a> · {{e.action}} · {{e.field}}<p>{{e.before}} → {{e.after}} {{e.reason}}</p><small>{{e.reviewer}} · {{e.time}}</small></article>{% endfor %}</section>
 {% endif %}{% endif %}
-<footer>Draft working &nbsp; / &nbsp; Human review required</footer></main>
+<footer>For committee review only</footer></main>
 <script>
+function revealTarget(){
+ let el;
+ try{el=document.getElementById(decodeURIComponent(location.hash.slice(1)));}catch{return;}
+ if(el?.tagName==='DETAILS')el.open=true;
+ if(el?.classList.contains('metric'))el.querySelector('details').open=true;
+}
+revealTarget();
+window.addEventListener('hashchange', revealTarget);
+document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
+ const showAll=button.dataset.filter==='all';
+ document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(button===b)));
+ const rows=Array.from(document.querySelectorAll('.check'));
+ rows.forEach(r=>r.hidden=!showAll && r.dataset.pass==='1');
+ document.querySelector('#policyHelp').textContent=rows.some(r=>!r.hidden)?'Expand a requirement to see its basis and source.':'All checks passed.';
+}));
+
 document.querySelectorAll("[data-wait]").forEach(form=>form.addEventListener("submit",()=>{
  const b=form.querySelector("button"); b.dataset.original=b.textContent; b.disabled=true; b.textContent="Processing…";
 }));

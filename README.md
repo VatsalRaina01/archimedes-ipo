@@ -30,7 +30,7 @@ Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)**. The first launch proces
 1. Choose **Start synthetic review exercise**. Two sources disagree on the upper price. Dependent calculations stay pending until a reviewer selects a value.
 2. In **Review**, open page 1 of [the sample offer](samples/Synthetic_Offer.pdf). Select **₹240**, enter the reason and save. The other figure, ₹235, comes from a conflicting snapshot.
 3. In **Overview**, check the ₹2,400 crore market cap and 32× earnings multiple. The simulated group exposure of ₹48 crore breaches the fictional ₹44 crore limit. Resolving the price leaves that exception open.
-4. In **Working**, search for `PAT FY2026`, inspect the page image and compare the 12.5% operating-revenue margin with the 12% total-income margin. Expand the 12 anchor allocations to check the top five lines' 63% share.
+4. In **Working**, search for `PAT FY2026`, inspect the page image and compare the 12.5% operating-revenue margin with the 12% total-income margin. Click a revenue bar in **Overview** to open the corresponding source observation. Expand the 12 anchor allocations in **Working** to check the top five lines' 63% share.
 5. In **Outputs**, generate the briefing and review the changes between revisions. Download the **Excel working**, **Word draft**, **exception CSV** and **audit CSV** for the same revision. Marking a draft reviewed acknowledges disclosed exceptions. It cannot authorize a trade.
 
 ![Two sources give different prices and the reviewer must record a reason](docs/review.png)
@@ -60,5 +60,7 @@ See the [operator guide](docs/guide.md) for input formats, evidence requests, in
 ## Scope and data handling
 
 The example issuer, policy thresholds, exposure figures and scenarios are fictional. The public repository excludes organizer materials, real filings, private configurations, credentials and user databases. Upload only public or synthetic material you are permitted to use.
+
+The default local data folder is `data/`. Before committing changes from a fresh clone, keep working files outside the checkout with `ARCHIMEDES_DATA` or add the data folder and environment files to your local Git exclusions.
 
 The default server binds to loopback and uses a single local identity. Keep it off public interfaces. Team mode shares one register. Accounts do not isolate cases. The optional cloud adapter is a deployment example and requires separate validation. This prototype provides decision support and leaves all investment decisions to authorized people.
