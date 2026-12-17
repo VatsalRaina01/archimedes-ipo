@@ -1766,6 +1766,19 @@ def analyse(state):
                     f"{layout['broken']} invalid formula references excluded. Compare the independent working.",
                 )
             )
+    owner_basis = sorted(
+        k
+        for k, f in facts.items()
+        if k.startswith("PAT FY") and "attributable to" in f.get("excerpt", "").lower()
+    )
+    if owner_basis:
+        exceptions.append(
+            (
+                ", ".join(owner_basis),
+                "Check passage",
+                "The summary uses profit attributable to owners. Check this basis before comparing it with consolidated profit or using the ratios.",
+            )
+        )
     for k, f in facts.items():
         if k in (
             "Industry",

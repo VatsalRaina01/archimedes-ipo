@@ -89,48 +89,133 @@ def financials(flat, add):
 
 
 def interim_columns(flat, add):
-    """Two comparable interim periods followed by three annual March periods.
+    """Read three annual columns, optionally preceded by interim columns.
 
     Only read the current page. A row with fewer columns or ambiguous dates
     must not shift an interim loss into an audited year.
     """
-    units = r"\((?:₹ in millions?,? (?:unless otherwise (?:stated|specified)|except otherwise stated)|in ₹ million, except per share data)\)"
-    if not re.search(units, flat, re.I):
+    flat = re.sub(r"(?i)(three|six|nine)[\x02-]months", r"\1 months", flat)
+    units = r"\((?:₹ ?in millions?,? (?:unless otherwise (?:stated|specified)|except otherwise stated)|in ₹ million(?:, except per share data|, unless otherwise stated)?|₹ millions, except per share data)\)"
+    per_row = "Particulars Units As at, or for" in flat
+    if not per_row and not re.search(units, flat, re.I):
         return
-    dates = [
+    for date, months, stub in [
         ("June 30", "three", "3M Jun"),
         ("September 30", "six", "6M Sep"),
         ("December 31", "nine", "9M Dec"),
-    ]
-    candidates = [
-        d for d in dates if "ended " + d[0] in flat or "As at " + d[0] in flat
-    ]
-    if len(candidates) != 1:
-        return
-    date, months, stub = candidates[0]
-    interim = rf"(?:As at |(?:As at and )?For (?:the )?{months} months (?:period )?ended ){date}, (20\d\d)\*?"
-    annual = r"(?:As at |(?:As at and )?For the (?:financial )?year ended )?March 31,? (20\d\d)"
-    header = re.search(
-        r"(?:"
-        + units
-        + r" )?Particulars "
-        + " ".join([interim] * 2 + [annual] * 3)
-        + r"(?: "
-        + units
-        + r")?",
-        flat,
-        re.I,
+    ]:
+        if date not in flat:
+            continue
+        interim = rf"(?:As at |(?:As at and )?For (?:the )?{months} months (?:period )?ended ){date}, (20\d\d)(?: ?[*#])?"
+        annual = r"(?:As at |(?:As at and )?For the (?:financial )?year ended )?March 31,? (20\d\d)"
+        if per_row:
+            interim = (
+                rf"As at, or for the {months} months (?:period )?ended {date}, (20\d\d)"
+            )
+            annual = r"As at, or for the Financial Year ended March 31, (20\d\d)"
+            pattern = "Particulars Units " + interim + " " + " ".join([annual] * 3)
+        else:
+            pattern = (
+                r"(?:"
+                + units
+                + r" )?Particulars "
+                + " ".join([interim] * 2 + [annual] * 3)
+                + r"(?: "
+                + units
+                + r")?"
+            )
+        header = re.search(pattern, flat, re.I)
+        if (
+            not header
+            and not per_row
+            and "Restated Consolidated Financial Information" in flat
+        ):
+            # Only accept compact year headings when the parent table names
+            # the annual fiscal basis. A missing middle year fails below.
+            for annuals in [
+                r"As at and for the financial year ended March 31, (20\d\d) (20\d\d) (20\d\d)",
+                " ".join([r"As at and for the Fiscal (20\d\d)"] * 3),
+            ]:
+                header = re.search(
+                    units + " Particulars " + interim + " " + interim + " " + annuals,
+                    flat,
+                    re.I,
+                )
+                if header:
+                    break
+        if header and (per_row or re.search(units, header[0], re.I)):
+            break
+    else:
+        if not re.search(
+            "Summary of (?:Selected|Restated).*Financial Information", flat, re.I
+        ):
+            return
+        header = re.search(
+            units
+            + " Particulars "
+            + " ".join(
+                [r"As at and for the Financial Year ended March 31, (20\d\d)"] * 3
+            ),
+            flat,
+            re.I,
+        )
+        if not header:
+            return
+        stub = ""
+    # A subsidiary schedule may reuse every date and row label from the
+    # issuer summary. Never mix those columns into consolidated results.
+    context = flat[max(0, header.start() - 700) : header.start()].casefold()
+    # A new consolidated summary can immediately follow the shareholders table.
+    start = max(
+        context.rfind(label)
+        for label in (
+            "summary of selected financial information",
+            "summary of restated consolidated financial information",
+        )
     )
-    if not header or not re.search(units, header[0], re.I):
-        return
+    if start >= 0:
+        context = context[start:]
+    if "particulars as at and for" in header[0].lower() or per_row:
+        if re.search(
+            r"our subsidiaries|shareholding pattern|profits or losses of|financial information of (?:our |the )?subsidiar",
+            context,
+        ):
+            return
+        if header[0].lower().startswith("(in ₹ million)") and not re.search(
+            r"summary of (?:selected|restated)|financial information of our company",
+            context,
+        ):
+            return
     years = [int(n) for n in header.groups()]
     y = years[0]
-    if years != [y, y - 1, y, y - 1, y - 2]:
+    if years[:-3] != (
+        [] if len(years) == 3 else [y] if per_row else [y, y - 1]
+    ) or years[-3:] != [
+        y,
+        y - 1,
+        y - 2,
+    ]:
         return
-    periods = [f"{stub} {n}" for n in years[:2]] + [f"FY{n}" for n in years[2:]]
+    periods = [f"{stub} {n}" for n in years[:-3]] + [f"FY{n}" for n in years[-3:]]
     body = flat[header.end() :].split("Notes:")[0]
     if re.match(r"\s*(?:March|September|June|December|As at|For the)", body, re.I):
         return
+    foot = r"(?: ?\((?:\d+|[ivx]+|[A-E])\)){0,3}(?: ?[*^#])*"
+
+    joint = r"Earnings?/\(loss\) per equity share - Basic and Diluted \(in ₹\)(?: ?\([A-Z]\)){0,3} \(Face value of share - ₹ ?\d+ each\)"
+
+    def eps(kind):
+        return (
+            joint
+            + "|"
+            + kind
+            + r"\(in ₹\)|"
+            + kind
+            + r" (?:\((?:in ₹ per equity share ?)\)|"
+            r"(?:\(loss\)/ )?earnings(?: ?/\(loss\))? per (?:equity )?share"
+            r"(?: \(face value of ₹\d+ each\)| attributable to owners of the Holding Company \(face value of ₹\d+ each\)| of face value of ₹\d+ each)?)"
+        )
+
     labels = [
         ("Total Equity", "Total equity"),
         ("Total Assets", "Total assets"),
@@ -142,20 +227,14 @@ def interim_columns(flat, add):
         ("Revenue", "Revenue from operations"),
         (
             "PAT",
-            r"(?:Restated )?(?:profit|loss) for the period/year(?: \([IVX =+-]+\))?",
+            r"(?:Restated )?(?:profit/\(loss\)|profit|loss) for the period/ ?year(?: \([IVX =+-]+\))?|Restated profit/\(loss\)(?: after tax)?|Profit After Tax|Profit/ ?\(loss\) for the period ?/ ?year attributable to (?:shareholders|owners) of the company",
         ),
-        ("EPS", r"Basic (?:\(loss\)/ )?earnings per share(?: \(\d+\))?(?: \(in ₹\))?"),
-        (
-            "Diluted EPS",
-            r"Diluted (?:\(loss\)/ )?earnings per share(?: \(\d+\))?(?: \(in ₹\))?",
-        ),
-        ("Net worth", r"Net worth(?:\(\d+\))?"),
-        (
-            "NAV per share",
-            r"Net Asset Value per (?:Equity )?share(?:\(\d+\))?(?: \(in ₹\))?",
-        ),
-        ("Borrowings", r"Total borrowings(?:\(\d+\))?"),
-        ("Income", r"Total income(?: \(I\))?"),
+        ("EPS", eps("Basic")),
+        ("Diluted EPS", eps("Diluted")),
+        ("Net worth", "(?<!Adjusted )Net worth"),
+        ("NAV per share", r"Net Assets? Value per (?:Equity )?share"),
+        ("Borrowings", "Total borrowings"),
+        ("Income", "Total income"),
         (
             "Operating cash flow",
             r"Net cash (?:flows|inflow) (?:\(used in\)/ )?from operating activities \(A\)",
@@ -170,16 +249,25 @@ def interim_columns(flat, add):
         ):
             # Cash-flow reconciliation may include overdrafts. Use the balance sheet.
             continue
-        matches = list(
-            re.finditer(
-                r"(?<!\S)"
-                + pat
-                + r"[*^#]* "
-                + " ".join([token] * 5)
-                + r"(?= |$)(?! (?:\(?-?\d|Nil\b|[-–—](?! Diluted earnings)(?: |$)))",
-                body,
-                re.I,
-            )
+        share = name in ("EPS", "Diluted EPS", "NAV per share")
+        suffix = (
+            (r" \(in ₹\)" if share else r" \(in ₹ million\)")
+            if per_row
+            else (r"(?: ?\((?:in )?₹\)(?: ?\([A-E]\))?)?" if share else "")
+        )
+        # A dash before a row heading can be a bullet. A sixth numeric
+        # cell signals a different layout and invalidates the whole row.
+        matches = re.finditer(
+            r"(?<!\S)(?:"
+            + pat
+            + ")"
+            + foot
+            + suffix
+            + " "
+            + " ".join([token] * len(periods))
+            + r"(?= |$)(?! (?:\(?-?\d|Nil\b|[-–—](?! Diluted(?: |\())(?: |$)))",
+            body,
+            re.I,
         )
         for m in matches:
             for p, raw in zip(periods, m.groups(), strict=True):
@@ -195,7 +283,19 @@ def interim_columns(flat, add):
                     if name in ("EPS", "Diluted EPS", "NAV per share")
                     else "INR Mn"
                 )
-                excerpt = m[0]
+                if (
+                    name == "PAT"
+                    and "attributable to" not in m[0].lower()
+                    and re.search(
+                        "profit after tax.{0,96}attributable to owners of the company",
+                        flat,
+                        re.I,
+                    )
+                ):
+                    evidence = m[0] + " [profit attributable to owners of the company]"
+                else:
+                    evidence = m[0]
+                excerpt = evidence
                 if (
                     name == "Revenue"
                     and "***" in excerpt

@@ -32,13 +32,26 @@ def quality(f):
 def extract_more(text, flat, index, add):
     if index == 0:
         name = re.search(
-            r"^([A-Z][A-Z &.0-9()-]+ LIMITED)\s+CORPORATE IDENTITY NUMBER:\s*([A-Z0-9]{21})",
+            r"^([A-Z][A-Z &.0-9()-]+ LIMITED)\s+(?:\(formerly [^)]{1,160}\)\s+)?CORPORATE IDENTITY NUMBER:\s*([A-Z0-9]{21})",
             text,
             re.M | re.I,
         )
         if name:
             add("Issuer name", name[1].upper(), "text", name[0])
             add("Issuer CIN", name[2], "text", name[0])
+        # Only the offer cover identifies the share class. A preference
+        # share, historical split or peer table is not a source for this field.
+        if name and "HERRING PROSPECTUS" in flat.upper():
+            values = {}
+            for m in re.finditer(
+                r"\bEquity Shares (?:of|bearing) face value of ₹\s*(\d+(?:\.\d+)?) each\b",
+                flat,
+                re.I,
+            ):
+                if D(m[1]) > 0:
+                    values.setdefault(D(m[1]), m)
+            for match in values.values():
+                add("Face value", match[1], "INR", match[0])
         promoters = re.search(r"^OUR PROMOTERS: (.{3,300})$", text, re.M)
         if promoters:
             add("Promoters", promoters[1], "text", promoters[0])

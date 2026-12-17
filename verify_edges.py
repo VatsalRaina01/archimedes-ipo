@@ -154,6 +154,72 @@ class Controls(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare([row("one", "5"), row("ONE", "10")])
 
+    def test_issuer_scope_and_compact_years(self):
+        from filing import interim_columns
+
+        def parse(t):
+            found = {}
+            interim_columns(t, lambda k, v, *_: found.setdefault(k, v))
+            return found
+
+        dates = "As at and for the three months ended June 30, 2025 As at and for the three months ended June 30, 2024 "
+        annual = " ".join(
+            f"As at and for the year ended March 31, {i}" for i in (2025, 2024, 2023)
+        )
+        row = " Revenue from operations 2 4 50 40 30"
+        t = "(in ₹ million) Particulars " + dates + annual + row
+        self.assertFalse(parse("Profits or losses of a subsidiary. " + t))
+        self.assertEqual(
+            parse(
+                "Shareholding pattern. Summary of selected financial information " + t
+            )["Revenue FY2023"],
+            "30",
+        )
+        compact = (
+            "Summary of selected financial information. Restated Consolidated Financial Information (₹ in million, unless otherwise stated) Particulars "
+            + dates
+            + "As at and for the financial year ended March 31, 2025 2024 2023"
+        )
+        self.assertEqual(parse(compact + row)["Revenue FY2025"], "50")
+        self.assertFalse(parse(compact.replace("2024 2023", "2024 2022") + row))
+        values = parse(
+            compact
+            + " Net Worth (D) 50 51 (12) (13) (14) Adjusted Net Worth (E) 10 12 42 43 44"
+        )
+        self.assertEqual(values["Net worth FY2025"], "-12")
+        self.assertFalse(parse(compact + " Adjusted Net Worth (E) 10 12 42 43 44"))
+
+    def test_cover_and_comparative_units(self):
+        from controls import extract_more
+        from filing import interim_columns
+
+        t = "RED HERRING PROSPECTUS\nEXAMPLE LIMITED\n(Formerly known as Old Example Limited)\nCORPORATE IDENTITY NUMBER: U12345XX2000PLC123456\nEquity Shares bearing face value of ₹2 each"
+        out = {}
+
+        def add(k, v, *args):
+            out[k] = v
+
+        extract_more(t, " ".join(t.split()), 0, add)
+        self.assertEqual(out["Face value"], "2")
+        self.assertEqual(out["Issuer name"], "EXAMPLE LIMITED")
+        out.clear()
+        extract_more(t, " ".join(t.split()), 1, add)
+        self.assertNotIn("Face value", out)
+        header = (
+            "Particulars Units As at, or for the three months period ended June 30, 2025 "
+            + " ".join(
+                f"As at, or for the Financial Year ended March 31, {i}"
+                for i in (2025, 2024, 2023)
+            )
+        )
+        interim_columns(
+            header
+            + " Total Income (in ₹ million) 4 15 14 13 Net worth (in ₹ crore) 10 50 40 30",
+            add,
+        )
+        self.assertEqual(out["Income FY2025"], "15")
+        self.assertNotIn("Net worth FY2025", out)
+
     def test_reference_fields(self):
         self.assertFalse(self.s["conflicts"])
         for k, v in {
