@@ -86,3 +86,124 @@ def financials(flat, add):
             "INR Mn",
             "Derived from current + non-current, checked against net debt. " + evidence,
         )
+
+
+def interim_columns(flat, add):
+    """Two comparable interim periods followed by three annual March periods.
+
+    Only read the current page. A row with fewer columns or ambiguous dates
+    must not shift an interim loss into an audited year.
+    """
+    units = r"\((?:₹ in millions?,? (?:unless otherwise (?:stated|specified)|except otherwise stated)|in ₹ million, except per share data)\)"
+    if not re.search(units, flat, re.I):
+        return
+    dates = [
+        ("June 30", "three", "3M Jun"),
+        ("September 30", "six", "6M Sep"),
+        ("December 31", "nine", "9M Dec"),
+    ]
+    candidates = [
+        d for d in dates if "ended " + d[0] in flat or "As at " + d[0] in flat
+    ]
+    if len(candidates) != 1:
+        return
+    date, months, stub = candidates[0]
+    interim = rf"(?:As at |(?:As at and )?For (?:the )?{months} months (?:period )?ended ){date}, (20\d\d)\*?"
+    annual = r"(?:As at |(?:As at and )?For the (?:financial )?year ended )?March 31,? (20\d\d)"
+    header = re.search(
+        r"(?:"
+        + units
+        + r" )?Particulars "
+        + " ".join([interim] * 2 + [annual] * 3)
+        + r"(?: "
+        + units
+        + r")?",
+        flat,
+        re.I,
+    )
+    if not header or not re.search(units, header[0], re.I):
+        return
+    years = [int(n) for n in header.groups()]
+    y = years[0]
+    if years != [y, y - 1, y, y - 1, y - 2]:
+        return
+    periods = [f"{stub} {n}" for n in years[:2]] + [f"FY{n}" for n in years[2:]]
+    body = flat[header.end() :].split("Notes:")[0]
+    if re.match(r"\s*(?:March|September|June|December|As at|For the)", body, re.I):
+        return
+    labels = [
+        ("Total Equity", "Total equity"),
+        ("Total Assets", "Total assets"),
+        ("Total Liabilities", "Total liabilities"),
+        (
+            "Cash and equivalents",
+            "(?<!other than )(?<!excluding )Cash and cash equivalents",
+        ),
+        ("Revenue", "Revenue from operations"),
+        (
+            "PAT",
+            r"(?:Restated )?(?:profit|loss) for the period/year(?: \([IVX =+-]+\))?",
+        ),
+        ("EPS", r"Basic (?:\(loss\)/ )?earnings per share(?: \(\d+\))?(?: \(in ₹\))?"),
+        (
+            "Diluted EPS",
+            r"Diluted (?:\(loss\)/ )?earnings per share(?: \(\d+\))?(?: \(in ₹\))?",
+        ),
+        ("Net worth", r"Net worth(?:\(\d+\))?"),
+        (
+            "NAV per share",
+            r"Net Asset Value per (?:Equity )?share(?:\(\d+\))?(?: \(in ₹\))?",
+        ),
+        ("Borrowings", r"Total borrowings(?:\(\d+\))?"),
+        ("Income", r"Total income(?: \(I\))?"),
+        (
+            "Operating cash flow",
+            r"Net cash (?:flows|inflow) (?:\(used in\)/ )?from operating activities \(A\)",
+        ),
+    ]
+    amount = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+    token = r"(\(" + amount + r"\)|-?" + amount + r"|Nil|[-–—])\*?"
+    for name, pat in labels:
+        if (
+            name == "Cash and equivalents"
+            and "particulars as at " not in header[0].lower()
+        ):
+            # Cash-flow reconciliation may include overdrafts. Use the balance sheet.
+            continue
+        matches = list(
+            re.finditer(
+                r"(?<!\S)"
+                + pat
+                + r"[*^#]* "
+                + " ".join([token] * 5)
+                + r"(?= |$)(?! (?:\(?-?\d|Nil\b|[-–—](?! Diluted earnings)(?: |$)))",
+                body,
+                re.I,
+            )
+        )
+        for m in matches:
+            for p, raw in zip(periods, m.groups(), strict=True):
+                if raw in ("-", "–", "—"):
+                    continue
+                value = (
+                    "0"
+                    if raw.casefold() == "nil"
+                    else raw.replace(",", "").replace("(", "-").replace(")", "")
+                )
+                unit = (
+                    "INR"
+                    if name in ("EPS", "Diluted EPS", "NAV per share")
+                    else "INR Mn"
+                )
+                excerpt = m[0]
+                if (
+                    name == "Revenue"
+                    and "***" in excerpt
+                    and re.search(
+                        "includes revenue from continuing and discontinued operations",
+                        flat,
+                        re.I,
+                    )
+                ):
+                    excerpt += " [includes continuing and discontinued operations]"
+                add(name + " " + p, value, unit, excerpt)

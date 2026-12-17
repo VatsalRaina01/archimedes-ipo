@@ -22,7 +22,9 @@ def compare(rows):
     included = []
     ids = set()
     for i, row in enumerate(rows, 2):
-        if set(row) != set(HEADER) or not all(v and v.strip() for v in row.values()):
+        if set(row) != set(HEADER) or not all(
+            isinstance(v, str) and v.strip() for v in row.values()
+        ):
             raise ValueError(f"Check all columns in row {i}")
         clean = {k: v.strip().casefold() for k, v in row.items()}
         if clean["pair_id"] in ids or clean["analyst"] == clean["reviewer"]:

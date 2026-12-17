@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Archimedes | First-draft time trial</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:30px 20px;max-width:860px;font:16px/1.5 system-ui;color:#15283b;background:#f7f9fb}
+main{background:white;border:1px solid #ccd8e4;padding:clamp(15px,4vw,38px)}
+h1{font-size:clamp(26px,4vw,36px);margin:6px 0}h2{font-size:20px;margin:0}
+header{color:#006963;font-weight:650;letter-spacing:1px;font-size:14px}
+small{font-size:14px;color:#46576c}section{display:flex;gap:15px;flex-wrap:wrap;margin:20px 0}
+label{flex:1;min-width:145px}input,select,button{display:block;font:inherit;padding:9px 12px;border:1px solid #abbccd;border-radius:4px;margin-top:4px;width:100%}
+button{cursor:pointer;background:#17497c;color:white;border:none;font-weight:600}
+button:disabled{opacity:.55;cursor:default}output{font-variant-numeric:tabular-nums;font-size:38px;font-weight:650}
+article{border-block:1px solid #ccd8e4;padding-block:18px}p{margin:12px 0}
+#message{color:#874217}strong{color:#006963}ol{padding-left:22px}
+</style>
+<main>
+<header>ARCHIMEDES &nbsp; / &nbsp; LOCAL STUDY</header>
+<h1>Time to a reviewable IPO draft</h1>
+<p>Use two comparable, previously unseen filings. Assign a different one to each method. Keep the same analyst and checklist. Alternate the order across pairs.</p>
+<details open><summary>Completion checklist</summary>
+<ol><li>Record the issuer, dates, offer structure, lot size, earnings and valuation basis with source pages.</li>
+<li>Check margins, anchor concentration and limits. Flag missing evidence and conflicts.</li>
+<li>Save the working, the first committee draft and open exceptions. Leave the investment decision to the committee.</li></ol>
+<small>Start before opening the source files. Stop when the draft is ready for another person to inspect. Record quality separately. Use anonymous codes only.</small>
+</details>
+<section>
+<label>Analyst ID<input id="analyst" placeholder="A01"></label>
+<label>Reviewer ID<input id="reviewer" placeholder="R01"></label>
+<label>Manual filing ID<input id="manual" placeholder="F01"></label>
+<label>Assisted filing ID<input id="assisted" placeholder="F02"></label>
+</section>
+<article>
+<h2 id="heading"></h2><output id="clock">00:00:00</output>
+<button id="step">Start timer</button>
+<p id="message" role="status"></p>
+<small>Keep this tab open. Do not pause or refresh during a pair. Nothing is sent to a server.</small>
+</article>
+<section>
+<label>Manual draft<select id="m"><option value="">Awaiting review</option><option value="yes">Accepted</option><option value="no">Rejected</option></select></label>
+<label>Assisted draft<select id="a"><option value="">Awaiting review</option><option value="yes">Accepted</option><option value="no">Rejected</option></select></label>
+</section>
+<button id="record" disabled>Record reviewed pair</button>
+<p id="result" aria-live="polite"></p>
+<button id="save" disabled>Download all pairs as CSV</button>
+<p><small>Download after each pair. Results remain in memory until this page closes. Rejected pairs stay in the CSV and are excluded from the median. Report exclusions and reasons in your study notes.</small></p>
+</main>
+<script>
+const $=s=>document.getElementById(s), ids=['analyst','reviewer','manual','assisted'];
+let records=[],times=[],start=null,dirty=false;
+function mode(){return (records.length+times.length)%2?'Assisted':'Manual'}
+function show(){
+ $('heading').textContent='Pair '+(records.length+1)+' · '+(times.length===2?'Quality review':mode()+' draft');
+ $('step').textContent=times.length===2?'Both drafts timed':start===null?'Start '+mode().toLowerCase()+' timer':'Stop at first draft';
+ $('step').disabled=times.length===2;
+ for(const id of ids)$(id).disabled=!!times.length||start!==null;
+ for(const id of ['m','a','record'])$(id).disabled=times.length!==2;
+ $('message').textContent=times.map(t=>t.name+' '+t.seconds.toFixed(1)+' s').join(' / ');
+}
+function tick(){
+ const t=start===null?0:Math.floor((performance.now()-start)/1000);
+ $('clock').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(x=>String(x).padStart(2,'0')).join(':');
+}
+show();setInterval(tick,250);
+$('step').onclick=()=>{
+ const codes=ids.map(id=>$(id).value.trim().toUpperCase());
+ if(!codes.every(x=>/^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(x))||new Set(codes).size!==4||
+ records.some(r=>r.slice(3,4).some(v=>codes.slice(2).some(x=>v.split('/').slice(0,2).includes(x))))){
+ $('message').textContent='Use distinct anonymous codes and two unused filing IDs. Letters, digits, dashes and underscores are allowed.';return}
+ if(start===null)start=performance.now();
+ else {
+ const seconds=(performance.now()-start)/1000;
+ if(seconds<1||seconds>86400){$('message').textContent='A trial must take one second to one day.';return}
+ times.push({name:mode(),seconds});start=null;
+ }
+ show();tick();
+};
+$('record').onclick=()=>{
+ if(times.length!==2||!$('m').value||!$('a').value){$('message').textContent='Ask a second person to assess both drafts.';return}
+ const [analyst,reviewer,manual,assisted]=ids.map(id=>$(id).value.trim().toUpperCase());
+ const secs=key=>times.find(t=>t.name===key).seconds.toFixed(3);
+ records.push(['P'+(records.length+1),analyst,reviewer,manual+'/'+assisted+'/'+times[0].name+'-first',secs('Manual'),secs('Assisted'),$('m').value,$('a').value]);
+ dirty=true;
+ const pct=records.filter(r=>r[6]==='yes'&&r[7]==='yes').map(r=>100*(1-r[5]/r[4])).sort((a,b)=>a-b);
+ const n=pct.length;
+ $('result').textContent=n+' accepted pairs out of '+records.length+'. '+(n?'Median reduction '+((pct[Math.floor((n-1)/2)]+pct[Math.floor(n/2)])/2).toFixed(1)+'%.':'No paired result yet.');
+ times=[];for(const id of ['manual','assisted','a','m'])$(id).value='';
+ $('save').disabled=false;show();
+};
+$('save').onclick=()=>{
+ const csv='pair_id,analyst,reviewer,task,manual_seconds,assisted_seconds,manual_accepted,assisted_accepted\r\n'+records.map(r=>r.join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='archimedes-trials.csv';a.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+window.addEventListener('beforeunload',e=>{if(start!==null||times.length||dirty){e.preventDefault();e.returnValue=true}});
+</script></html>

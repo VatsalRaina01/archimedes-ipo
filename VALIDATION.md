@@ -39,8 +39,30 @@ This development case is separate from the 93 regression entries above. The publ
 | Export check | The exercise adds fictional exposure, policy and application assumptions. All 64 results in this exercise use those inputs where applicable. All four revision exports opened. |
 | Cross-engine comparison | LibreOffice Calc recalculated both XLSX files. The 47 filing-only formulas and all 64 exercise formulas in the Calculations sheet agreed with application values within half a unit at four decimal places. The populations overlap. This tests consistency and does not establish independent financial accuracy. |
 | Browser check | Five tabs tested in Chrome at 390, 768, 1024 and 1360 pixels. The evidence images opened. |
-| Controls | 36 edge and calculation tests and 10 access and workflow tests. Coverage includes policy rollback, concurrent edits, assigned access, source precedence, negative premiums and layout isolation. |
+| Controls | 41 edge and calculation tests and 10 access and workflow tests. Coverage includes policy rollback, concurrent edits, assigned access, source precedence, negative premiums and layout isolation. |
 
 For three local uploads per issuer through the Flask test client, median elapsed times were 3.95 s for Ather Energy, 3.05 s for Swiggy and 3.10 s for Ola Electric. Inputs were already in memory. This excludes analyst work. These layouts informed development.
 
-Known limitations include unverified passages in unfamiliar formats, incomplete identity grouping across funds, source quality in dense scans and inputs that require authorised confirmation. Template mapping creates an ordered summary using a recognised field list. It does not replicate arbitrary Word or Excel styling. The OCR test is a clean fixture. An independently scored filing and paired analyst trials are still needed before reporting field accuracy, note completeness or time savings.
+Known limitations include unverified passages in unfamiliar formats, incomplete identity grouping across funds, source quality in dense scans and inputs that require authorised confirmation. Template mapping creates an ordered summary using a recognised field list. It does not replicate arbitrary Word or Excel styling. The OCR test is a clean fixture. Independent scoring across all mandatory fields and paired analyst trials are still needed.
+
+## Additional filing tests and export checks
+
+Use authorised local copies of the [Meesho RHP](https://www.morganstanley.com/content/dam/msdotcom/en/indiaofferdocuments/pdfs/Meesho_Limited_RHP.pdf) and [LG Electronics India RHP](https://www.morganstanley.com/content/dam/msdotcom/en/indiaofferdocuments/pdfs/LG_Electronics_India_Limited_Red_Herring_Prospectus.pdf). Both tests check the PDF digest. Neither PDF is included.
+
+```sh
+python verify_meesho.py ../Meesho_RHP.pdf
+python verify_lg.py ../LG_RHP.pdf
+```
+
+| Filing | Initial selected matches | After parser changes |
+| --- | ---: | --- |
+| Meesho, 689 pages | 0 of 65 | 65 matched with units and pages, including half-years and annual losses |
+| LG Electronics India, 502 pages | 10 of 60 | 59 matched. One revenue comparison is held for review |
+
+The test cases were transcribed before running the parser. Both documents then informed the fixes. LG physical page 23 includes discontinued operations in FY2023 revenue. Page 110 uses a different basis. The test requires both amounts and citations to survive and the related margin to stay blank. We test five-column comparative layouts with explicit dates and units. A single merged Nil cell is insufficient to fill five periods. Do not extrapolate these results to unknown filings.
+
+### What the Tonbo replay verifies
+
+The revision with simulated assumptions has 121 workbook input rows, 64 calculation rows and 19 policy rows. The replay checks source IDs, row references, formula dependencies, values in the Word tables and the group breach. It checks nine populated content groups out of ten from section 5 of the brief. The tenth group reserves the decision for the committee. This local checklist measures content presence. It does not certify narrative quality or final approval. Legal, conflict and deviation assessments remain pending without reviewer input.
+
+The replay shows 28 follow-ups, including one high-priority simulated breach. Duplicate passage reminders were removed. The optional timer collects paired first-draft observations. No measured analyst productivity claim is available yet.

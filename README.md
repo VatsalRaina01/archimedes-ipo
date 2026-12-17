@@ -45,6 +45,12 @@ python verify_tonbo.py "RHP.pdf" "Anchor letter.pdf" "NSE issue information.pdf"
 
 For the interactive walkthrough, open a Mainboard case for Tonbo Imaging India Limited. Upload those four sources in Documents as RHP, Anchor filing and two Official filings. Open Working → Earnings basis to compare reported EPS with profit per pre-issue share. The [validation report](VALIDATION.md) separates the filing-only run from the simulated conflict and policy test.
 
+## Review quality and first-draft timing
+
+Open [the offline trial timer](docs/trial.html) from a local copy of this repository. Use anonymous IDs. Work with two unfamiliar, comparable filings per pair and a separate reviewer. Start before opening the sources and stop when the working, draft and exceptions are ready. The second person checks both drafts against the same checklist. Record the decision, download the CSV after each pair, and run `python study.py path/to/archimedes-trials.csv`. Retain failed trials and reasons. The timer alternates which method goes first within one session. The team should keep timing logs outside the repository.
+
+In Excel, select a document ID in Inputs to open the corresponding Sources row. Policy lists the cited inputs, rules and reviewer notes. The Word note uses the same document IDs. See [validation](VALIDATION.md) for scope and known limitations.
+
 ## How it works
 
 | Stage | Implementation |

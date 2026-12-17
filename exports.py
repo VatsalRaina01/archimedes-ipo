@@ -9,6 +9,7 @@ from docx.oxml import OxmlElement
 from docx.shared import Inches, Pt, RGBColor
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.hyperlink import Hyperlink
 
 import mapping
 from controls import discrepancies, quality, severity
@@ -74,6 +75,26 @@ def audit_rows(s):
                     f["unit"],
                     doc["hash"],
                 ]
+
+
+def evidence(s, check, invalid, detailed=False):
+    doc_ids = {d["hash"]: "D" + str(i) for i, d in enumerate(s["docs"], 1)}
+    parts = []
+    source = check.get("policy_source")
+    if source in doc_ids:
+        parts.append("Rule " + doc_ids[source])
+    for k in check["inputs"]:
+        f = s["facts"].get(k)
+        if k in s["conflicts"]:
+            ref = "Disputed"
+        elif not f:
+            ref = "Missing"
+        else:
+            ref = doc_ids[f["source"]] + " · " + str(f["page"])
+            if k in invalid:
+                ref += " (check basis)"
+        parts.append(k + " → " + ref if detailed else ref)
+    return " / ".join(dict.fromkeys(parts)) or "Evidence pending"
 
 
 def note(s, label, docs, metrics, checks, issues, invalid):
@@ -425,7 +446,15 @@ def note(s, label, docs, metrics, checks, issues, invalid):
     )
     table(
         ["Control", "Observed", "Result", "Basis and review instructions"],
-        [[c["name"], c["observed"] or "—", c["status"], c["rule"]] for c in checks],
+        [
+            [
+                c["name"],
+                c["observed"] or "—",
+                c["status"],
+                c["rule"] + "\n" + evidence(s, c, invalid),
+            ]
+            for c in checks
+        ],
         [1.55, 1.05, 1.12, 3.08],
     )
     doc.add_heading("Committee recommendation", 1)
@@ -467,7 +496,9 @@ def note(s, label, docs, metrics, checks, issues, invalid):
 
 
 def period(k, s, f):
-    match = re.search(r"(FY20\d\d|(?:Period ended|As at) .+)$", k)
+    match = re.search(
+        r"([369]M [A-Za-z]{3} 20\d\d|FY20\d\d|(?:Period ended|As at) .+)$", k
+    )
     if match:
         return match[1]
     return (
@@ -533,8 +564,10 @@ def export(s, kind):
             "Status",
             "Matching sources",
             "Period or date",
+            "Document ID",
         ]
     )
+    document_ids = {doc["hash"]: "D" + str(i) for i, doc in enumerate(s["docs"], 1)}
     positions = {}
     for k, f in facts.items():
         other = ", ".join(
@@ -556,6 +589,7 @@ def export(s, kind):
                 else "Check source",
                 safe(other),
                 safe(period(k, s, f)),
+                document_ids[f["source"]],
             ]
         )
         positions[k] = ws.max_row
@@ -601,8 +635,33 @@ def export(s, kind):
         (
             "Policy",
             [
-                ["Rule", "Status", "Actual", "Basis"],
-                *[[c["name"], c["status"], c["observed"], c["rule"]] for c in checks],
+                [
+                    "Rule",
+                    "Status",
+                    "Actual",
+                    "Basis",
+                    "Rule type",
+                    "Input evidence (document · page or row)",
+                    "Reviewer notes",
+                ],
+                *[
+                    [
+                        c["name"],
+                        c["status"],
+                        c["observed"],
+                        c["rule"],
+                        c["basis"],
+                        evidence(s, c, invalid, True),
+                        "\n".join(
+                            f"v{e['version']} {e['reviewer']} · {e['reason']}"
+                            for e in s["audit"]
+                            if e["action"] == "Reviewer comment"
+                            and e["field"] == c["name"]
+                        )
+                        or "—",
+                    ]
+                    for c in checks
+                ],
             ],
         ),
         (
@@ -635,6 +694,7 @@ def export(s, kind):
                     "Class",
                     "Intake UTC",
                     "SHA-256",
+                    "Document ID",
                 ],
                 *[
                     [
@@ -645,8 +705,9 @@ def export(s, kind):
                         ],
                         d["time"],
                         d["hash"],
+                        "D" + str(i),
                     ]
-                    for d in s["docs"]
+                    for i, d in enumerate(s["docs"], 1)
                 ],
             ],
         ),
@@ -655,6 +716,14 @@ def export(s, kind):
         tab = wb.create_sheet(name)
         for row in rows:
             tab.append([safe(x) for x in row])
+    for row in list(ws.rows)[1:]:
+        doc_id = row[10].value
+        link = "#'Sources'!A" + str(int(doc_id[1:]) + 1)
+        # Internal locations avoid opening a workbook as an external file.
+        row[10].hyperlink = Hyperlink(
+            ref=row[10].coordinate, location=link[1:], display=doc_id
+        )
+        row[10].style = "Hyperlink"
     if s["conflicts"]:
         tab = wb.create_sheet("Disputes")
         tab.append(["Field", "Candidate", "Unit", "Source", "Page / row", "Excerpt"])

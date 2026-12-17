@@ -12,6 +12,126 @@ from docx import Document
 from openpyxl import load_workbook
 
 
+def verify_pack(state, out):
+    """Check the actual generated workbook and note against this case revision."""
+    import re
+
+    book = load_workbook(BytesIO(out["working"]))
+    note = Document(BytesIO(out["note"]))
+    docs = {f"D{i}": d for i, d in enumerate(state["docs"], 1)}
+    sources = list(book["Sources"].values)[1:]
+    assert len(docs) == len(sources)
+    for row in sources:
+        assert docs[row[7]]["hash"] == row[6] and docs[row[7]]["name"] == row[0]
+    inputs = book["Inputs"]
+    assert inputs.max_row - 1 == len(state["facts"])
+    refs = set()
+    for row in list(inputs.rows)[1:]:
+        k, val, unit, filename, page, excerpt, _, _, _, period, doc = [
+            c.value for c in row
+        ]
+        fact = state["facts"][k]
+        assert docs[doc]["hash"] == fact["source"] and filename == docs[doc]["name"]
+        assert row[10].hyperlink.location == f"'Sources'!A{int(doc[1:]) + 1}"
+        assert unit == fact["unit"] and page == fact["page"] and excerpt and period
+        assert (
+            str(val).lstrip("'") == fact["value"]
+            if unit == "text"
+            else D(str(val)) == D(fact["value"])
+        )
+        refs.add(f"{doc} · {page}")
+    rows = {r[0]: r for r in list(book["Calculations"].values)[1:]}
+    import app
+
+    expected = {m["key"]: m["inputs"] for m in app.analyse(state)[0]}
+    assert rows.keys() == expected.keys()
+    for name, row in rows.items():
+        if row[2] is None:
+            continue
+        deps = [inputs[f"A{i}"].value for i in re.findall(r"Inputs!B(\d+)", row[1])]
+        assert (
+            deps
+            and set(deps) == set(expected[name])
+            and row[4] == ", ".join(expected[name])
+        ), name
+    tables = [[[c.text for c in r.cells] for r in t.rows] for t in note.tables]
+    words = [p.text for p in note.paragraphs]
+
+    def passage(name):
+        paragraph = words[words.index(name) + 1]
+        return len(paragraph) > 32 and any("[" + ref + "]" in paragraph for ref in refs)
+
+    def result(name):
+        return any(
+            r[0] == name
+            and r[1] != "Pending"
+            and D(r[1].split()[0]) == D(str(rows[name][2]))
+            and r[2] != "—"
+            for t in tables
+            if t[0][0] == "Calculation"
+            for r in t[1:]
+        )
+
+    def field(k):
+        return any(
+            r[0] == k and r[1].startswith(state["facts"][k]["value"]) and r[2] in refs
+            for t in tables
+            if t[0][0] == "Field"
+            for r in t[1:]
+        )
+
+    fin = next(t for t in tables if t[0][0].startswith("INR Mn"))
+    policy = next(t for t in tables if t[0][0] == "Control")
+    assert len(policy) == book["Policy"].max_row
+    for p, x in zip(policy[1:], list(book["Policy"].values)[1:], strict=True):
+        assert p[:3] == [x[0], x[2] or "—", x[1]], p[0]
+        if x[2]:
+            assert any(ref in p[3] and ref in x[5] for ref in refs), p[0]
+    assert any(p[0] == "Group concentration" and p[2] == "Fail" for p in policy)
+    for t in tables:
+        if t[0][0] == "Calculation":
+            for r in t[1:]:
+                if r[1] == "Pending":
+                    continue
+                assert D(r[1].split()[0]) == D(str(rows[r[0]][2])), r[0]
+                assert all(ref in refs for ref in r[2].split(", ")), r[0]
+    # Section 5 checklist. Recommendation is deliberately reserved for a person.
+    populated = {
+        "Executive summary": "Executive summary" in words
+        and result("Market cap at upper band")
+        and any("Group concentration" in p for p in words),
+        "Company and industry": passage("Issuer profile") and passage("Industry"),
+        "Issue details": all(
+            field(k)
+            for k in (
+                "Issuer name",
+                "Upper band",
+                "OFS shares",
+                "Open date",
+                "Close date",
+            )
+        ),
+        "Financial analysis": len(fin[0]) == 4
+        and all(
+            any(r[0] == k and all("[" in v for v in r[1:]) for r in fin[1:])
+            for k in ("Revenue", "PAT", "EPS")
+        ),
+        "Strengths": passage("Strengths"),
+        "Risks": passage("Risks"),
+        "Valuation": result("Upper band P/E (PAT per pre-issue share)"),
+        "Anchor assessment": passage("Anchor assessment")
+        and result("Largest anchor allocation"),
+        "Compliance status": len(policy) > 7 and "Policy review" in words,
+        "Recommendation": False,
+    }
+    signoff = next(t for t in tables if t[0][0] == "Role")
+    assert all(not any(r[1:]) for r in signoff[1:])
+    assert sum(populated.values()) == 9, populated
+    print(
+        f"{len(state['facts'])} input links, {len(rows)} calculation rows and {len(policy) - 1} policy rows checked. 9/10 draft content groups populated. Recommendation reserved for committee."
+    )
+
+
 def replay(client, files):
     import app
 
@@ -189,6 +309,7 @@ def replay(client, files):
     print(
         "Conflict blocked, reviewer choice persisted, simulated breach retained. Four exports verified."
     )
+    verify_pack(s, out)
     return url, base, conflict, s, out
 
 

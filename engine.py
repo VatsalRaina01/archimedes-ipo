@@ -448,6 +448,7 @@ def extract(path, source, bilingual=False, private=False):
             flat = " ".join(text.split())
             extract_more(text, flat, index, add)
             filing.financials(flat, add)
+            filing.interim_columns(flat, add)
 
             def capture(k, v, u, e):
                 candidates.setdefault(k, observation(k, v, u, source, index + 1, e))
@@ -1128,15 +1129,21 @@ def analyse(state):
         gain = "INT(A*10000000/(D*E*F))*F*G/10000000"
         net = "(" + gain + "-A*B*C/36500)"
 
-        def pnl(a, b, c, d, e, f, g):
+        def pnl(a, d, e, f, g):
             if d >= 1 and e > 0 and f > 0 and e + g >= 0:
                 return (a * 10**7 // (d * e * f)) * f * g / 10**7
 
         def net_gain(a, b, c, d, e, f, g):
-            gross = pnl(a, b, c, d, e, f, g)
+            gross = pnl(a, d, e, f, g)
             return gross - a * b * c / 36500 if gross is not None else None
 
-        metric("Scenario gross gain", drivers, pnl, gain, "INR Cr")
+        metric(
+            "Scenario gross gain",
+            [drivers[0], *drivers[3:]],
+            pnl,
+            "INT(A*10000000/(B*C*D))*D*E/10000000",
+            "INR Cr",
+        )
         metric("Scenario net gain", drivers, net_gain, net, "INR Cr")
         metric(
             "Scenario annualised return on application",
@@ -1407,6 +1414,50 @@ def analyse(state):
         if c["name"] == "Stop loss" and floor is not None:
             c["status"] = "Manual review"
             c["rule"] += " · floor computed; verify execution separately"
+    # Keep input names alongside the decision so a reviewer can trace both
+    # sides of each comparison, including a missing or contested input.
+    inputs = {
+        "Market cap": ["Post issue shares", "Upper band"],
+        "Profitability": ["PAT FY" + y for y in recent]
+        + (["Tech-led classification"] if tech and not sme else []),
+        "Free float": ["Verified free float"],
+        "Bank holding": ["Bank holding"],
+        "Group concentration": ["Group allotment"],
+        "Industry concentration": ["Industry allotment"],
+        "Stop loss": ["Acquisition price"],
+        "Rating": ["Credit rating", "Rating outlook"],
+        "Maximum QIB bid": [
+            "Proposed application",
+            "Maximum QIB bid shares",
+            "Upper band",
+        ],
+    }
+    for scope in ("Issuer", "Annual", "Exposure"):
+        inputs[scope + " headroom"] = [scope + " limit", scope + " utilisation"]
+        inputs[scope + " application capacity"] = inputs[scope + " headroom"] + [
+            "Proposed application"
+        ]
+    for scope in ("Single issue", "Portfolio"):
+        inputs[scope + " subscription limit"] = [
+            "Previous audited net worth",
+            scope + " subscription outstanding",
+            "Proposed application",
+        ]
+    for scope in ("Single entity", "Aggregate equity"):
+        inputs[scope + " simulated capacity"] = [
+            "Last audited capital and reserves",
+            "Latest quarter capital and reserves",
+            scope + " in-scope equity exposure",
+            "Proposed equity investment",
+        ]
+    for c in checks:
+        c["inputs"] = inputs.get(c["name"], [])
+        c["policy_source"] = policy.get("source") if c["name"] in overrides else None
+        c["basis"] = (
+            "Version disputed"
+            if policy_conflict
+            else ("Configured" if c["name"] in overrides else "Simulation")
+        )
     for c in checks:
         if policy_conflict:
             c.update(
@@ -1547,25 +1598,6 @@ def analyse(state):
         if field not in facts and field not in state["conflicts"]:
             exceptions.append(
                 (field, "Manual review", "Supply cited evidence or reviewer assessment")
-            )
-    for field in [
-        "Issuer profile",
-        "Objects of issue",
-        "Strengths",
-        "Risks",
-        "Industry",
-    ]:
-        if (
-            field in facts
-            and not facts[field].get("reviewed")
-            and not facts[field].get("matches")
-        ):
-            exceptions.append(
-                (
-                    field,
-                    "Check passage",
-                    "Confirm extracted narrative against the cited source.",
-                )
             )
     for goal in ["Track record", "Legal and default review"]:
         duration = "2" if sme else "5"

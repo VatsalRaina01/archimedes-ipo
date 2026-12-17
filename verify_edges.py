@@ -75,6 +75,85 @@ class Controls(unittest.TestCase):
     def sample(self, name, expected=302):
         self.file((a.ROOT / "samples" / name).read_bytes(), name, expected)
 
+    def test_interim_dates_and_cash_scope(self):
+        from exports import period
+        from filing import interim_columns
+
+        def parse(t):
+            found = []
+            interim_columns(t, lambda k, v, *_: found.append((k, v)))
+            return found
+
+        heading = "(₹ in millions except otherwise stated) Particulars As at June 30, 2025 As at June 30, 2024 As at March 31, 2025 As at March 31, 2024 As at March 31, 2023 "
+        cash = "Cash and cash equivalents 10 20 30 40 50 Bank balances other than cash and cash equivalents 1 2 3 4 5"
+        self.assertEqual(len(parse(heading + cash)), 5)
+        self.assertIn(("Cash and equivalents 3M Jun 2024", "20"), parse(heading + cash))
+        self.assertEqual(
+            period("Cash and equivalents 3M Jun 2024", {}, {}), "3M Jun 2024"
+        )
+        self.assertFalse(
+            parse(heading.replace("June 30, 2024", "June 30, 2025") + cash)
+        )
+        self.assertFalse(parse(heading.replace("millions", "crore") + cash))
+        self.assertFalse(parse(heading + "Revenue from operations 1 2 3 4"))
+        self.assertFalse(parse(heading + "Total assets 1 2 3 4 5 6"))
+        self.assertFalse(parse(heading + "Total borrowings Nil Net worth 10"))
+        self.assertFalse(
+            parse(
+                heading.replace("As at June", "For the three months period ended June")
+                + cash
+            )
+        )
+
+    def test_gross_gain_without_funding(self):
+        self.csv(
+            "Upper band,100,test\nProposed application,10,test\nSubscription multiple,5,test\nMarket lot,100,test\nScenario premium per share,-10,test"
+        )
+        vals = metrics(self.state())
+        self.assertEqual(vals["Scenario gross gain"], "-0.2000")
+        self.assertIsNone(vals["Scenario net gain"])
+        self.assertIsNone(vals["Scenario annualised return on application"])
+
+    def test_no_duplicate_passages(self):
+        self.csv(
+            "Risks,Illustrative risk,review\nStrengths,Illustrative strength,review"
+        )
+        rows = [k for k, v, _ in a.analyse(self.state())[2] if v == "Check passage"]
+        self.assertEqual(sorted(rows), ["Risks", "Strengths"])
+
+    def test_policy_source_links(self):
+        self.csv("Group allotment,48,test")
+        self.rules("v1", "2025-01-01", 44)
+        s = self.state()
+        wb = load_workbook(BytesIO(a.export(s, "working")[0]))
+        self.assertEqual(wb["Inputs"]["K2"].hyperlink.location, "'Sources'!A2")
+        rules = {r[0]: r for r in wb["Policy"].values}
+        self.assertEqual(rules["Group concentration"][4], "Configured")
+        self.assertIn("Rule D2", rules["Group concentration"][5])
+        self.assertIn("Group allotment → D1 · 2", rules["Group concentration"][5])
+        self.assertIn("Missing", rules["Market cap"][5])
+        self.assertEqual(wb["Sources"]["H3"].value, "D2")
+
+    def test_paired_trials(self):
+        from study import HEADER, compare
+
+        def row(k, t, accepted="yes"):
+            return dict(
+                zip(
+                    HEADER,
+                    [k, "A", "B", "Task", "100", t, accepted, "yes"],
+                    strict=True,
+                )
+            )
+
+        self.assertEqual(compare([row("one", "40"), row("two", "1", "no")]), (2, 1, 60))
+        with self.assertRaises(ValueError):
+            compare([row("one", "nan")])
+        with self.assertRaises(ValueError):
+            compare([dict(row("one", "4"), reviewer="a")])
+        with self.assertRaises(ValueError):
+            compare([row("one", "5"), row("ONE", "10")])
+
     def test_reference_fields(self):
         self.assertFalse(self.s["conflicts"])
         for k, v in {
