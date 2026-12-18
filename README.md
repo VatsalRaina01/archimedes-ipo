@@ -69,9 +69,9 @@ python verify_edges.py
 python verify_team.py
 ```
 
-The smoke test checks the demo and a second issuer. The other two suites cover **65 controls and workflow tests**. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
+The smoke test checks the demo and a second issuer. The other two suites cover **66 controls and workflow tests**. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
 
-Run `python verify_layout.py ../Vikram.pdf ../JSW.pdf` to test the split-page and shared-heading examples. The [table tests](VALIDATION.md#adaptive-table-extraction-18-december-2026) cover 249 selected fields across twelve filings. The guide separates first attempts from retests. The app never loads the reference file.
+Run `python verify_layout.py ../Vikram.pdf ../JSW.pdf` to test the split-page and shared-heading examples. The [table tests](VALIDATION.md#adaptive-table-extraction-18-december-2026) cover 291 selected fields across fourteen filings. The guide separates first attempts from retests. The app never loads the reference file.
 
 See the [operator guide](docs/guide.md) for input formats, evidence requests, individual logins, optional offline Hindi and English OCR, local model setup and the timing study.
 

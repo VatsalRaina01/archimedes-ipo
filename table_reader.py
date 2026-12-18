@@ -119,7 +119,8 @@ def label(raw, eps):
         eps
         and re.match(r"^\(?(?:basic|diluted)\b", s)
         or re.search(
-            r"earnings? per share|earnings? per equity share|(?:basic|diluted) eps", s
+            r"earnings?(?:\s*/\s*\(loss\))? per (?:equity )?share|(?:basic|diluted) eps",
+            s,
         )
     ):
         if re.search(r"\bbasic\b", s) and "diluted" not in s:
@@ -131,6 +132,11 @@ def label(raw, eps):
             r"(?:restated )?profit after tax attributable to equity shareholders",
             "PAT attributable to equity shareholders",
         ),
+        (
+            r"(?:restated )?profit\s*/\s*\(loss\) for the period/year attributable to owners of the parent",
+            "PAT attributable to equity shareholders",
+        ),
+        (r"profit after tax for the period/year", "PAT"),
         (r"net ?worth\d{1,2}", "Net worth"),
         (r"net ?worth/ equity attributable to owners of ?our company", "Net worth"),
         (r"net ?worth\b(?:\s*\(.*\))?", "Net worth"),
@@ -162,6 +168,7 @@ class Table:
     start: int
     headers: tuple
     width: float
+    annual_start: int
 
 
 def locate(rows, unit, page, width, prior=None):
@@ -191,11 +198,7 @@ def locate(rows, unit, page, width, prior=None):
         if not 3 <= count <= 6 or len(line) <= count:
             continue
         years = tuple(int(YEAR.fullmatch(w.text)[1]) for w in headers)
-        if years[-3:] not in (
-            (years[-1] + 2, years[-1] + 1, years[-1]),
-            (years[-1] - 2, years[-1] - 1, years[-1]),
-        ):
-            continue
+        annual_start = count - 3
         anchors = tuple(w.r for w in line[-count:])
         try:
             for w in line[-count:]:
@@ -220,7 +223,7 @@ def locate(rows, unit, page, width, prior=None):
                 continue
         else:
             # A repeat year may represent a quarter or stub period. Require
-            # affirmative annual labels above all three rightmost columns.
+            # affirmative annual labels for each of the three annual columns.
             if not re.search(interim, heading):
                 continue
             columns = [
@@ -229,10 +232,18 @@ def locate(rows, unit, page, width, prior=None):
                 ).lower()
                 for a in anchors
             ]
-            separate = all(
-                re.search(annual, c) and not re.search(interim, c) for c in columns[-3:]
-            ) and all(re.search(interim, c) for c in columns[:-3])
-            if not separate:
+            spans = [
+                k
+                for k in range(count - 2)
+                if all(
+                    re.search(annual, c) and not re.search(interim, c)
+                    for c in columns[k : k + 3]
+                )
+                and all(re.search(interim, c) for c in columns[:k] + columns[k + 3 :])
+            ]
+            if len(spans) == 1:
+                annual_start = spans[0]
+            else:
                 # Some issuers centre a single period label over each group.
                 # Require matching boundaries, never guess from repeated years.
                 split = anchors[-4] + 3
@@ -249,8 +260,12 @@ def locate(rows, unit, page, width, prior=None):
                     or any(re.search(interim, c) for c in columns[-3:])
                 ):
                     continue
+        first, middle, last = years[annual_start : annual_start + 3]
+        if abs(first - middle) != 1 or middle - last != first - middle:
+            continue
         if prior and (
-            page != prior.unit_page + 1
+            annual_start != prior.annual_start
+            or page != prior.unit_page + 1
             or years != prior.years
             or abs(width - prior.width) > 2
             or any(abs(a - b) > 12 for a, b in zip(anchors, prior.anchors))
@@ -267,6 +282,7 @@ def locate(rows, unit, page, width, prior=None):
             j,
             tuple(headers),
             width,
+            annual_start,
         )
     return None
 
@@ -296,7 +312,26 @@ def read_rows(rows, table):
             r"(?i)earnings?(?:\s*/\s*\(loss\))? per (?:equity )?share|\beps\b", left
         ):
             eps = True
+        if re.search(r"(?i)basic and diluted earnings per$", left):
+            eps = True
         if records and not any(w.mid >= cutoff for w in row):
+            prev = records[-1][0].lower()
+            # Resolve qualifiers before classifying a row. A second line
+            # can change net asset value from basic to diluted.
+            if (
+                re.match(r"(?i)^\((?:basic|diluted)\)", left)
+                and re.search(r"net asset value|nav per", prev)
+            ) or (
+                prev.endswith("for the")
+                and re.match(r"(?i)^period/year attributable", left)
+                or prev.endswith("to owners of")
+                and left.lower() == "the parent"
+                or prev.endswith("per equity")
+                and re.match(r"(?i)^share - (?:basic|diluted)", left)
+            ):
+                records[-1][0] += " " + left
+                prefix = ""
+                continue
             if not label(records[-1][0], records[-1][-1]) and label(
                 records[-1][0] + " " + left, records[-1][-1]
             ):
@@ -353,7 +388,7 @@ def read_rows(rows, table):
         row_units = unit_names(left)
         if row_units and row_units != {table.unit}:
             continue
-        for idx in range(count - 3, count):
+        for idx in range(table.annual_start, table.annual_start + 3):
             val = values[idx]
             if val is None:
                 continue
@@ -434,6 +469,12 @@ def recover(tp, flat, page, width, prior=None, preceding=""):
         else:
             continue
         units = unit_names(before[-190:])
+        # A scale may be printed directly below the dates, before the
+        # first capital row. Never search the body for an unrelated unit.
+        following = flat[match.end() : match.end() + 650]
+        boundary = re.search(r"\b(?:equity )?share capital\b", following, re.I)
+        if boundary and not re.search(r"\d+\.\d+", following[: boundary.start()]):
+            units |= unit_names(following[: boundary.start()])
         if len(units) > 1 or not units and not active:
             continue
         unit = next(iter(units), None)

@@ -138,6 +138,25 @@ class TableSafety(unittest.TestCase):
         extract_more(text, " ".join(text.split()), 0, lambda *x: results.append(x))
         self.assertEqual([r[1] for r in results if r[0] == "Face value"], ["1"])
 
+    def test_trailing_interim_columns(self):
+        def line(name, values):
+            return [tr.Word(name, 10, 10, 110, 20)] + [
+                tr.Word(s, x - 26, 10, x, 20)
+                for x, s in zip(range(210, 611, 100), values, strict=True)
+            ]
+
+        rows = [
+            line("Particulars", ["March"] * 3 + ["December"] * 2),
+            line("Year", ["2021", "2022", "2023", "2022", "2023"]),
+            line("Total income", ["10", "11", "12", "7", "9"]),
+            line("Net worth", ["8", "9", "10", "5", "7"]),
+        ]
+        table = tr.locate(rows, "million", 12, 640)
+        facts = {f["key"]: f["value"] for f in tr.read_rows(rows, table)}
+        self.assertEqual(facts["Income FY2023"], "12")
+        self.assertEqual(facts["Net worth FY2022"], "9")
+        self.assertEqual(len(facts), 6)
+
     def test_stop_at_notes(self):
         self.assertNotIn(
             "PAT FY2025", self.facts(self.row("Notes:"), self.row("PAT", "1", "2", "3"))

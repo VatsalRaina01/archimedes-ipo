@@ -307,5 +307,57 @@
       "Net worth FY2023": ["6278.33", "INR Mn", 24],
       "Net worth FY2022": ["2123.37", "INR Mn", 24]
     }
+  },
+  "3a146ae09b18882829e86eaf63e13f4c1c0f9868c5dacbab1d31bec6b704929c": {
+    "name": "WeWork India Management Limited",
+    "refs": {
+      "Issuer name": ["WeWork India Management Limited", "text", 1],
+      "Issuer CIN": ["U74999KA2016PLC093227", "text", 1],
+      "Face value": ["10", "INR", 1],
+      "Income FY2025": ["20240.01", "INR Mn", 24],
+      "Income FY2024": ["17371.64", "INR Mn", 24],
+      "Income FY2023": ["14227.74", "INR Mn", 24],
+      "PAT attributable to equity shareholders FY2025": ["1273.98", "INR Mn", 24],
+      "PAT attributable to equity shareholders FY2024": ["-1358.39", "INR Mn", 24],
+      "PAT attributable to equity shareholders FY2023": ["-1458.61", "INR Mn", 24],
+      "EPS FY2025": ["9.93", "INR", 24],
+      "EPS FY2024": ["-10.73", "INR", 24],
+      "EPS FY2023": ["-11.52", "INR", 24],
+      "Diluted EPS FY2025": ["9.87", "INR", 24],
+      "Diluted EPS FY2024": ["-10.73", "INR", 24],
+      "Diluted EPS FY2023": ["-11.52", "INR", 24],
+      "NAV per share FY2025": ["15.57", "INR", 24],
+      "NAV per share FY2024": ["-34.55", "INR", 24],
+      "NAV per share FY2023": ["-23.09", "INR", 24],
+      "Net worth FY2025": ["1996.98", "INR Mn", 24],
+      "Net worth FY2024": ["-4374.53", "INR Mn", 24],
+      "Net worth FY2023": ["-2921.11", "INR Mn", 24]
+    }
+  },
+  "f5677b28f8736ade55836b26c049bf29f55d7e38fb83510772b6c6183cf854f2": {
+    "name": "Aadhar Housing Finance Limited",
+    "refs": {
+      "Issuer name": ["Aadhar Housing Finance Limited", "text", 1],
+      "Issuer CIN": ["U66010KA1990PLC011409", "text", 1],
+      "Face value": ["10", "INR", 1],
+      "Income FY2023": ["20435.2", "INR Mn", 21],
+      "Income FY2022": ["17285.6", "INR Mn", 21],
+      "Income FY2021": ["15755.5", "INR Mn", 21],
+      "PAT FY2023": ["5447.6", "INR Mn", 21],
+      "PAT FY2022": ["4448.5", "INR Mn", 21],
+      "PAT FY2021": ["3401.3", "INR Mn", 21],
+      "EPS FY2023": ["13.8", "INR", 21],
+      "EPS FY2022": ["11.3", "INR", 21],
+      "EPS FY2021": ["8.6", "INR", 21],
+      "Diluted EPS FY2023": ["13.4", "INR", 21],
+      "Diluted EPS FY2022": ["10.9", "INR", 21],
+      "Diluted EPS FY2021": ["8.4", "INR", 21],
+      "NAV per share FY2023": ["93.7", "INR", 21],
+      "NAV per share FY2022": ["79.7", "INR", 21],
+      "NAV per share FY2021": ["68.2", "INR", 21],
+      "Net worth FY2023": ["36976.0", "INR Mn", 21],
+      "Net worth FY2022": ["31466.3", "INR Mn", 21],
+      "Net worth FY2021": ["26927.6", "INR Mn", 21]
+    }
   }
 }
