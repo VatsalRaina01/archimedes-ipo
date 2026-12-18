@@ -12,6 +12,7 @@ from pathlib import Path
 import pypdfium2 as pdf
 
 import filing
+import table_reader
 from controls import GRADES, anchor_rows, discrepancies, extract_more
 
 
@@ -371,6 +372,7 @@ def extract(path, source, bilingual=False, private=False):
         risk_pages = set()
         contingent_date = None
         candidates = {}
+        table = None
         previous = ""
         for index in range(len(doc)):
             page = doc[index]
@@ -396,6 +398,7 @@ def extract(path, source, bilingual=False, private=False):
             ):
                 text = ""
                 scanned.append(index + 1)
+                table, previous = None, ""
                 if bilingual:
                     textpage.close()
                     page.close()
@@ -454,7 +457,7 @@ def extract(path, source, bilingual=False, private=False):
                 candidates.setdefault(k, observation(k, v, u, source, index + 1, e))
 
             filing.excerpt_candidates(flat, previous, capture)
-            previous = flat
+            preceding, previous = previous, flat
             if contingent_date:
                 bank = re.search(
                     r"1\. Bank guarantees ([\d,]+\.\d+) Total \1(?:\s|$)", flat
@@ -718,6 +721,32 @@ def extract(path, source, bilingual=False, private=False):
                                     unit,
                                     line,
                                 )
+            # The second pass reads original glyph coordinates, never OCR text.
+            if index + 1 in scanned or page.get_rotation():
+                table = None
+            else:
+                extra, table = table_reader.recover(
+                    textpage, flat, index + 1, page.get_width(), table, preceding
+                )
+                for item in extra:
+                    same = next(
+                        (
+                            f
+                            for f in reversed(found)
+                            if f["key"] == item["key"]
+                            and f["page"] == index + 1
+                            and f["unit"] == item["unit"]
+                            and D(f["value"]) == D(item["value"])
+                        ),
+                        None,
+                    )
+                    if same is None:
+                        found.append(dict(item, source=source, page=index + 1))
+                    else:
+                        # Preserve source text and footnotes on an existing
+                        # observation. Add the visual citation separately.
+                        for key in ("header_box", "cell_box", "unit_page", "reader"):
+                            same[key] = item[key]
             textpage.close()
             page.close()
         found.extend(
@@ -1769,7 +1798,9 @@ def analyse(state):
     owner_basis = sorted(
         k
         for k, f in facts.items()
-        if k.startswith("PAT FY") and "attributable to" in f.get("excerpt", "").lower()
+        if k.startswith("PAT attributable to equity shareholders FY")
+        or k.startswith("PAT FY")
+        and "attributable to" in f.get("excerpt", "").lower()
     )
     if owner_basis:
         exceptions.append(

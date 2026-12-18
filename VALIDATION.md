@@ -73,8 +73,42 @@ The original public build c19fffd was replayed on ten additional public offer do
 
 - Before changes, 31 of 210 entries matched the selected page, value and unit. Six other correct values came from alternate pages. Five of ten briefings completed.
 - After adapting the parser, the same ten filings matched all 210 selected entries. All ten briefings and 40 draft downloads completed. These are development results. The ten cases still carried 76 to 90 review items each using only one filing.
-- Two further filings tested the unchanged parser. Vikram Solar matched three selected pages and one alternative citation. JSW Cement matched three selected pages. Across both, 35 of 42 entries were missing. A split summary with units on the preceding page and a shared fiscal date header both require review. Neither automatic briefing completed. A scripted test added the 35 missing entries with page references and reasons. Both briefings and all eight draft downloads then completed. The test preserved the source revision and recorded additions in the audit trail.
 
 For a separate Tonbo timing check, five local Flask client runs from creation of a new case to receipt of the four exports took 3.204, 2.956, 3.173, 3.470 and 4.013 seconds. The four public inputs were already in memory. The run used default templates and included a generated briefing. The median was 3.204 seconds. These were incomplete drafts with 47 of 58 results. The timing excludes network, browser interaction, manual work, correcting missing evidence and committee review. It cannot measure analyst time saved.
 
-See the [Vikram Solar RHP, PDF pages 33–34 and 188](https://static.hdfcsky.com/wp-content/uploads/2025/08/vikram-solar-rhp.pdf) and [JSW Cement RHP, PDF page 35](https://www.jswcement.in/pdf/JSW-Cement-RHP.pdf). Use the original source and reviewer workflow to fill missing entries. Always check the source period, units and financial basis.
+## Adaptive table extraction, 18 December 2026
+
+The PDF reader now checks column positions when reading financial summaries near the front of a filing. It can join a repeated header to a unit on the preceding page, align staggered dates, and separate interim figures from the last three annual columns. The evidence view outlines the year and numeric cell. Existing footnotes survive when the text reader returns the same amount. Different values remain subject to the conflict workflow.
+
+This is a bounded fallback for selectable text on unrotated pages 1 to 60. It requires an issuer summary, a supported scale, three consecutive annual periods and evidence of alignment from multiple rows. It rejects ambiguous headers, unrelated unit changes and missing columns. It does not convert a dash to zero. Owner-attributable PAT has a separate key and cannot fill consolidated PAT margins.
+
+### What the tests measure
+
+Each exact match requires the field, value, unit, physical PDF page and source digest. A separate PDF reader supplied reference text before each batch. An automated comparison checked each output. No human assessor certified the benchmark. The test creates a case with the issuer name, uploads only the PDF, requests the briefing and opens four exports. It supplies no field corrections or supplemental evidence.
+
+| Public RHP | Local file | First pass | Retest | Open review items |
+| --- | --- | ---: | ---: | ---: |
+| [Vikram Solar Limited](https://static.hdfcsky.com/wp-content/uploads/2025/08/vikram-solar-rhp.pdf) | Vikram.pdf | 3/21 | 21/21 | 87 |
+| [JSW Cement Limited](https://www.jswcement.in/pdf/JSW-Cement-RHP.pdf) | JSW.pdf | 3/21 | 21/21 | 79 |
+| [Anthem Biosciences Limited](https://anthembio.com/wp-content/uploads/2025/08/Red-Herring-Prospectus-RHP.pdf) | Anthem.pdf | 15/21 | 21/21 | 77 |
+| [Aditya Infotech Limited](https://www.adityagroup.com/assets_web/images/ipo_documents/Red_Herring_Prospectus.pdf) | Aditya.pdf | 3/21 | 21/21 | 79 |
+| [Belrise Industries Limited](https://www.kotaksecurities.com/pdf/ipo/belrise-industries-limites-ipo.pdf) | Belrise.pdf | 3/21 | 21/21 | 81 |
+| [Aegis Vopak Terminals Limited](https://www.icicisecurities.com/Upload/ArticleAttachments/Aegis%20Vopak%20-%20Red%20Herring%20Prospectus.pdf) | Aegis.pdf | 0/21 | 21/21 | 91 |
+| [Bajaj Housing Finance Limited](https://www.bajajhousingfinance.in/documents/37350/5822264/RHP.pdf) | Bajaj.pdf | 3/21 | 21/21 | 79 |
+| [Quality Power Electrical Equipments Limited](https://qualitypower.com/wp-content/uploads/2025/02/QP-RHP.pdf) | Quality.pdf | 12/21 | 21/21 | 80 |
+| [Hexaware Technologies Limited](https://hexaware.com/wp-content/uploads/2025/02/Red-Herring-Prospectus.pdf) | Hexaware.pdf | 2/18 | 18/18 | 81 |
+| [Schloss Bangalore Limited](https://www.theleela.com/prod/content/assets/2025-05/Red-Herring-Prospectus.pdf?VersionId=KLVtrnSAuVG.lD115MoJp3BQ6yonqbQl) | Schloss.pdf | 21/21 | 21/21 | 88 |
+| [National Securities Depository Limited](https://www.icicisecurities.com/Upload/ArticleAttachments/NSDL_RHP.pdf) | NSDL.pdf | 18/21 | 21/21 | 90 |
+| [Dr. Agarwal’s Health Care Limited](https://dragarwals.co.in/wp-content/uploads/2025/01/Project-Argus-RHP-Final-23012025-1.pdf) | Agarwal.pdf | 18/21 | 21/21 | 81 |
+
+The first two filings were known failures on ee9bb6b. Only six fields matched the selected page, one matched an alternative page and 35 were missing. Neither briefing completed. The other ten documents were first tested in successive batches of four, four and two. Each batch used code frozen before reading those documents. The batches scored 21/84, 38/81 and 36/42 respectively. Across those ten filings, 95/207 matched exactly, 6 used an alternate page, 7 were held and 99 were missing. These runs used different parser revisions.
+
+After the fixes, 249/249 selected fields across the twelve development filings matched on replay. All twelve briefings completed and all 48 draft files opened. A further 58 available ratios agreed with independent decimal arithmetic. These are regression checks on selected fields. No estimate of accuracy on future documents or analyst time saved follows from them. There were still 77 to 91 review items per filing, including missing evidence from other sources.
+
+Most cases cover three identity fields and three years each of six financial fields. Hexaware has no NAV in the selected summary, so it has 18 checks. Aegis uses income, borrowings and basic NAV. NSDL uses owner-attributable profit. Vikram Solar shows the unit on PDF page 33 and the amounts on page 34. JSW Cement has one shared header on page 35. Its FY2025 loss must stay negative.
+
+Download any linked PDF outside the repository and run the command below with the corresponding path. The script accepts one or more files and checks each SHA-256 against layout_checks.json. Its assertions cover source fields, available ratios and the four output files. It also checks the visual evidence endpoint when a cell is available.
+
+```sh
+python verify_layout.py ../Vikram.pdf ../JSW.pdf
+```

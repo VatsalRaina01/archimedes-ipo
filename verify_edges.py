@@ -23,6 +23,7 @@ for key in (
 ):
     os.environ.pop(key, None)
 import app as a
+import table_reader as tr
 
 
 def metrics(s):
@@ -31,6 +32,116 @@ def metrics(s):
 
 def checks(s):
     return {c["name"]: c["status"] for c in a.analyse(s)[1]}
+
+
+class TableSafety(unittest.TestCase):
+    """Artificial layout, independent of the names and values in real PDFs."""
+
+    @staticmethod
+    def row(name, *values):
+        return [tr.Word(name, 10, 10, 112, 20)] + [
+            tr.Word(v, x - 24, 10, x, 20) for v, x in zip(values, (210, 290, 370))
+        ]
+
+    def setUp(self):
+        self.rows = [
+            self.row("Particulars March", "2025", "2024", "2023"),
+            self.row("Net worth", "10", "9", "8"),
+            self.row("Total income", "6", "5", "4"),
+        ]
+        self.meta = tr.locate(self.rows, "crore", 11, 600)
+
+    def facts(self, *extra):
+        return {f["key"]: f for f in tr.read_rows(self.rows + list(extra), self.meta)}
+
+    def test_previous_unit_page(self):
+        self.assertEqual(tr.locate(self.rows, None, 12, 600, self.meta).unit_page, 11)
+        self.assertIsNone(tr.locate(self.rows, None, 13, 600, self.meta))
+        self.assertIsNone(tr.locate(self.rows, "lakh", 12, 600, self.meta))
+        self.assertIsNone(tr.locate(self.rows, None, 12, 610, self.meta))
+
+    def test_wrong_year_set(self):
+        changed = [self.row("Particulars March", "2024", "2023", "2022")] + self.rows[
+            1:
+        ]
+        self.assertIsNone(tr.locate(changed, None, 12, 600, self.meta))
+        changed[0] = self.row("Particulars March", "2024", "2024", "2022")
+        self.assertIsNone(tr.locate(changed, "million", 12, 600))
+
+    def test_stub_dates(self):
+        stub = [
+            self.row("Particulars nine months ended March", "2025", "2024", "2023")
+        ] + self.rows[1:]
+        self.assertIsNone(tr.locate(stub, "million", 12, 600))
+
+    def test_cell_and_year_boxes(self):
+        f = self.facts()["Income FY2024"]
+        self.assertEqual(f["value"], "50")
+        self.assertEqual(f["header_box"], self.rows[0][2].box)
+        self.assertEqual(f["cell_box"], self.rows[2][2].box)
+
+    def test_losses_and_missing_amount(self):
+        facts = self.facts(self.row("Profit after tax", "(1,234.50)", "-", "Nil"))
+        self.assertEqual(facts["PAT FY2025"]["value"], "-12345.00")
+        self.assertNotIn("PAT FY2024", facts)
+        self.assertEqual(facts["PAT FY2023"]["value"], "0")
+
+    def test_no_column_shift(self):
+        for amounts in (("20", "30"), ("20", "1,2", "30"), ("20", "USD", "30")):
+            facts = self.facts(self.row("Profit after tax", *amounts))
+            self.assertFalse(any(k.startswith("PAT") for k in facts))
+
+    def test_nav_dilution_is_not_eps(self):
+        facts = self.facts(
+            self.row("Earnings per share"),
+            self.row("Basic", "2", "3", "4"),
+            self.row("Net asset value per share (Basic)", "10", "20", "30"),
+            self.row("Net asset value per share (Diluted)", "9", "19", "29"),
+        )
+        self.assertEqual(facts["EPS FY2025"]["value"], "2")
+        self.assertEqual(facts["NAV per share FY2025"]["value"], "10")
+        self.assertNotIn("Diluted EPS FY2025", facts)
+
+    def test_block_wrong_basis(self):
+        for label in (
+            "Profit before tax",
+            "Adjusted PAT",
+            "PAT margin (%)",
+            "Net worth excluding reserves",
+            "Other income",
+        ):
+            self.assertIsNone(tr.label(label, False))
+        self.assertNotIn(
+            "Revenue FY2025",
+            self.facts(self.row("Revenue from operations (INR lakh)", "1", "2", "3")),
+        )
+
+    def test_subsidiary_summary(self):
+        heading = "Summary of selected financial information (INR million) Particulars"
+        for page, flat in ((15, "OUR SUBSIDIARY " + heading), (125, heading)):
+            self.assertEqual(tr.recover(None, flat, page, 600), ([], None))
+
+    def test_owner_profit_is_separate(self):
+        facts = self.facts(
+            self.row(
+                "Profit after tax attributable to equity shareholders", "12", "11", "10"
+            )
+        )
+        self.assertIn("PAT attributable to equity shareholders FY2025", facts)
+        self.assertNotIn("PAT FY2025", facts)
+
+    def test_old_delisting_price(self):
+        from controls import extract_more
+
+        text = "RED HERRING PROSPECTUS\nEXAMPLE\u2019S LIMITED\nCORPORATE IDENTITY NUMBER: U12345DL2019PLC123456\nEquity shares of face value of \u20b91 aggregating to the offer. Voluntary delisting of the equity shares of face value of \u20b92 each."
+        results = []
+        extract_more(text, " ".join(text.split()), 0, lambda *x: results.append(x))
+        self.assertEqual([r[1] for r in results if r[0] == "Face value"], ["1"])
+
+    def test_stop_at_notes(self):
+        self.assertNotIn(
+            "PAT FY2025", self.facts(self.row("Notes:"), self.row("PAT", "1", "2", "3"))
+        )
 
 
 class Controls(unittest.TestCase):

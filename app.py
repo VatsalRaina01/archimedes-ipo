@@ -55,7 +55,7 @@ def field_unit(k):
     if k in TEXT_FIELDS:
         return "text"
     m = re.fullmatch(
-        r"(Revenue|Income|PAT|EPS|Diluted EPS|Net worth|Borrowings|Total Assets|Total Equity|Total Liabilities|Cash and equivalents|Operating cash flow|EBITDA|NAV per share) FY20\d{2}",
+        r"(Revenue|Income|PAT|PAT attributable to equity shareholders|EPS|Diluted EPS|Net worth|Borrowings|Total Assets|Total Equity|Total Liabilities|Cash and equivalents|Operating cash flow|EBITDA|NAV per share) FY20\d{2}",
         k,
     )
     if m:
@@ -1333,9 +1333,15 @@ def evidence(cid):
         scale = min(1.5, 3000 / max(page.get_size()))
         img = page.render(scale=scale).to_pil().convert("RGB")
         query = f["excerpt"].splitlines()[0][:55]
-        hit = tp.search(query).get_next() if query else None
-        if hit:
-            boxes = [tp.get_rect(i) for i in range(tp.count_rects(*hit))]
+        if f.get("cell_box") and f.get("header_box"):
+            boxes = [
+                (x - 2, y - 2, r + 2, t + 2)
+                for x, y, r, t in (f["header_box"], f["cell_box"])
+            ]
+        else:
+            hit = tp.search(query).get_next() if query else None
+            boxes = [tp.get_rect(i) for i in range(tp.count_rects(*hit))] if hit else []
+        if boxes:
             draw = ImageDraw.Draw(img)
             for left, bottom, right, top in boxes:
                 draw.rectangle(

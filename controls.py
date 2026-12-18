@@ -15,6 +15,8 @@ def quality(f):
         return "1/3 · OCR, verify visually"
     if f.get("matches"):
         return "3/3 · matching documents"
+    if f.get("reader") == "PDF table":
+        return "2/3 \u00b7 PDF column and cell"
     if f.get("method") == "CSV":
         return "2/3 · supplied evidence"
     if f["unit"] == "text" and f["key"] in (
@@ -32,7 +34,7 @@ def quality(f):
 def extract_more(text, flat, index, add):
     if index == 0:
         name = re.search(
-            r"^([A-Z][A-Z &.0-9()-]+ LIMITED)\s+(?:\(formerly [^)]{1,160}\)\s+)?CORPORATE IDENTITY NUMBER:\s*([A-Z0-9]{21})",
+            r"^([A-Z][A-Z &.0-9()'\u2019-]+ LIMITED)\s+(?:\(formerly [^)]{1,160}\)\s+)?CORPORATE IDENTI(?:T)?Y NUMBER:\s*([A-Z0-9]{21})",
             text,
             re.M | re.I,
         )
@@ -44,10 +46,16 @@ def extract_more(text, flat, index, add):
         if name and "HERRING PROSPECTUS" in flat.upper():
             values = {}
             for m in re.finditer(
-                r"\bEquity Shares (?:of|bearing) face value of ₹\s*(\d+(?:\.\d+)?) each\b",
+                r"\bEquity Shares (?:of|bearing) face value of ₹\s*(\d+(?:\.\d+)?) (?:each\b|(?=aggregating\b))",
                 flat,
                 re.I,
             ):
+                if re.search(
+                    r"\b(?:delisting of (?:the )?|sub[- ]?divided from [\d,]+ )$",
+                    flat[max(0, m.start() - 72) : m.start()],
+                    re.I,
+                ):
+                    continue
                 if D(m[1]) > 0:
                     values.setdefault(D(m[1]), m)
             for match in values.values():
