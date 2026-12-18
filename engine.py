@@ -725,9 +725,75 @@ def extract(path, source, bilingual=False, private=False):
             if index + 1 in scanned or page.get_rotation():
                 table = None
             else:
+                unresolved = []
                 extra, table = table_reader.recover(
-                    textpage, flat, index + 1, page.get_width(), table, preceding
+                    textpage,
+                    flat,
+                    index + 1,
+                    page.get_width(),
+                    table,
+                    preceding,
+                    unresolved,
                 )
+                summary = table_reader.summary_anchor(flat)
+                if summary and index < 60 and not table and not extra:
+                    extra, table = table_reader.infer_summary(
+                        textpage, flat, index + 1, page.get_width(), unresolved
+                    )
+                if summary and index < 60:
+                    section = flat[summary.end() :]
+                    financial_rows = re.search(
+                        r"(?i)(?:net worth|total income|revenue from operations).{0,45}\d[,\d]*\.\d+",
+                        section,
+                    )
+                    period_keys = {
+                        f["key"].split(" FY")[0]
+                        for f in found
+                        if f["page"] == index + 1 and " FY" in f["key"]
+                    }
+                    period_keys.update(f["key"].split(" FY")[0] for f in extra)
+                    expected = {
+                        "Income": r"total income",
+                        "Revenue": r"revenue from operations",
+                        "Net worth": r"net ?worth",
+                        "EPS": r"\bbasic\b",
+                        "Diluted EPS": r"\bdiluted\b",
+                        "NAV per share": r"net asset value per|nav per",
+                    }
+                    table_text = re.split(
+                        r"\bnotes?\s*:", section, maxsplit=1, flags=re.I
+                    )[0]
+                    missing = [
+                        k
+                        for k, pattern in expected.items()
+                        if re.search(pattern, table_text, re.I) and k not in period_keys
+                    ]
+                    if (
+                        re.search(r"profit|loss", table_text, re.I)
+                        and not {"PAT", "PAT attributable to equity shareholders"}
+                        & period_keys
+                    ):
+                        missing.append("profit basis")
+                    if financial_rows and (missing or len(period_keys) < 3):
+                        reason = (
+                            "Check the source page for "
+                            + (", ".join(missing) or "annual values")
+                            + " and confirm periods and units."
+                        )
+                        add(
+                            "Table review p" + str(index + 1) + " " + source[:10],
+                            reason,
+                            "text",
+                            financial_rows.group(),
+                        )
+                if unresolved:
+                    add(
+                        "Unmapped table rows p" + str(index + 1) + " " + source[:10],
+                        "Confirm the meaning and periods of these printed rows before adding any figures: "
+                        + "; ".join(unresolved),
+                        "text",
+                        unresolved[0].split(" | ")[0],
+                    )
                 for item in extra:
                     same = next(
                         (
@@ -1509,6 +1575,11 @@ def analyse(state):
         for c in checks
         if c["status"] != "Pass"
     ]
+    for key, f in facts.items():
+        if key.startswith(("Table review p", "Unmapped table rows p")) and not f.get(
+            "reviewed"
+        ):
+            exceptions.append((key, "Review financial table", f["value"]))
     exceptions.extend(
         (
             ", ".join(keys),

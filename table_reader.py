@@ -287,7 +287,7 @@ def locate(rows, unit, page, width, prior=None):
     return None
 
 
-def read_rows(rows, table):
+def read_rows(rows, table, unresolved=None):
     count = len(table.years)
     gap = min(b - a for a, b in zip(table.anchors, table.anchors[1:]))
     cutoff = table.anchors[0] - gap * 0.72
@@ -376,6 +376,8 @@ def read_rows(rows, table):
     result = []
     for left, cells, values, eps in records:
         key = label(left, eps)
+        if not key and unresolved is not None and len(unresolved) < 8:
+            unresolved.append(left + " | " + " / ".join(w.text for w in cells))
         if not key or any(
             abs(w.r - stop) > gap * 0.23 for w, stop in zip(cells, stops)
         ):
@@ -432,7 +434,7 @@ def unit_names(raw):
     return {(m[1] or m[2]).lower() for m in UNITS.finditer(raw)}
 
 
-def recover(tp, flat, page, width, prior=None, preceding=""):
+def recover(tp, flat, page, width, prior=None, preceding="", unresolved=None):
     """A continuation must repeat the annual header in the same position."""
     if not re.search(r"\bparticulars\b", flat, re.I):
         return [], None
@@ -493,5 +495,81 @@ def recover(tp, flat, page, width, prior=None, preceding=""):
         rows = rows[max(0, starts[ordinal] - 2) : end]
         table = locate(rows, unit, page, width, active)
         if table:
-            return read_rows(rows, table), table
+            return read_rows(rows, table, unresolved), table
+    return [], None
+
+
+def summary_anchor(flat):
+    """Accept a named summary or an explicit reference to the issuer's restated accounts."""
+    return SUMMARY.search(flat) or re.search(
+        r"(?:derived from|based on) (?:our |the company\x27s |the )restated (?:ind as |consolidated |standalone )?financial (?:information|statements)",
+        flat,
+        re.I,
+    )
+
+
+def infer_summary(tp, flat, page, width, unresolved=None):
+    """Find a table from consecutive numeric rows and the headings above them."""
+    summary = summary_anchor(flat)
+    if (
+        page > 60
+        or not summary
+        or BLOCK.search(flat[summary.start() : summary.end() + 250])
+    ):
+        return [], None
+    rows = lines(tp)
+    starts = [
+        i
+        for i in range(len(rows))
+        if summary_anchor(" ".join(text(r) for r in rows[i : i + 2]))
+    ]
+    if not starts:
+        return [], None
+    region = rows[starts[-1] :]
+    if BLOCK.search(text(region[0])) or re.search(
+        r"(?i)^(?:\d+ )?(?:our subsidiary|our group companies|peer group)", flat
+    ):
+        return [], None
+    for i, row in enumerate(region):
+        tail = []
+        for word in reversed(row):
+            try:
+                amount(word.text)
+            except ValueError:
+                break
+            tail.append(word)
+        if not 3 <= len(tail) <= 6 or len(row) == len(tail):
+            continue
+        if not any(
+            label(text(r[: -len(tail)]), False)
+            for r in region[i : i + 9]
+            if len(r) > len(tail)
+        ):
+            continue
+        heading = region[max(0, i - 10) : i]
+        year_rows = [
+            j for j, r in enumerate(heading) if any(YEAR.fullmatch(w.text) for w in r)
+        ]
+        if not year_rows:
+            continue
+        units = unit_names(" ".join(text(r) for r in heading))
+        if len(units) != 1:
+            continue
+        start = year_rows[0]
+        while (
+            start
+            and not unit_names(text(heading[start - 1]))
+            and start > year_rows[0] - 4
+        ):
+            start -= 1
+        proposal = [r[:] for r in heading[start:]] + region[i:]
+        if not any(
+            re.match(r"^particulars\b", text(r), re.I) for r in proposal[: i + 1]
+        ):
+            proposal[0].insert(0, Word("Particulars", 0, 0, 1, 1))
+        table = locate(proposal, units.pop(), page, width)
+        if table:
+            values = read_rows(proposal, table, unresolved)
+            if values:
+                return values, table
     return [], None

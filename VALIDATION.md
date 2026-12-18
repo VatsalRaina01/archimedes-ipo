@@ -114,3 +114,9 @@ Download any linked PDF outside the repository and run the command below with th
 ```sh
 python verify_layout.py ../Vikram.pdf ../JSW.pdf
 ```
+
+## Unfamiliar summary layouts and reviewer routing
+
+The fallback inspects numeric rows and reconstructs annual columns from nearby headings, scale and geometry. An issuer summary or a reference to the issuer's restated financial information anchors the search. Unclassified rows and suspected gaps in annual fields appear under Review and in the exceptions CSV. A reviewer can inspect the source page and submit a cited correction. Coverage is limited to recognised text summaries on the first 60 unrotated pages.
+
+Across 21 predefined comparisons per public filing, Awfis matched 17, Blue Jet Healthcare matched 2, and a separate Concord Biotech holdout matched 17. All remaining selected fields were missing. Prior to these changes Awfis and Blue Jet each matched 2. The final build generated draft briefings for Awfis and Concord. Blue Jet had insufficient inputs. Each upload produced four readable draft exports. Review alerts appeared for all three. For Awfis and Blue Jet the review screen, exception CSV and source image endpoint were checked directly. The existing fourteen-filing replay also passed during development.
