@@ -56,7 +56,7 @@
 {% if not s %}
 <h1 class="home">IPO case register</h1>
 <p>Review a filing, check the financial working and prepare a draft for committee review.</p>
-{% if not cloud and can('create') %}<section class="demo"><small>REFERENCE CASE &nbsp; / &nbsp; FICTIONAL ISSUER</small>
+{% if can('create') %}<section class="demo"><small>REFERENCE CASE &nbsp; / &nbsp; FICTIONAL ISSUER</small>
 <h2>Synthetic Orchard Limited</h2>
 <p>Start a fresh appraisal using synthetic offering terms, accounts, anchor allocations and a supporting CSV. Existing reviews stay in the register.</p>
 <div class="line"><form method="post" action="/reference" data-wait>{{controls()}}<button>Load fresh IPO demo</button></form>

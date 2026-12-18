@@ -82,3 +82,5 @@ The example issuer, policy thresholds, exposure figures and scenarios are fictio
 The default local data folder is `data/`. Before committing changes from a fresh clone, keep working files outside the checkout with `ARCHIMEDES_DATA` or add the data folder and environment files to your local Git exclusions.
 
 The default server binds to loopback and uses a single local identity. Keep it off public interfaces. Local team mode supports assigned analyst and reviewer pairs for new private cases. A blank assignment creates a shared case. The optional cloud adapter is a deployment example and requires separate validation. This prototype provides decision support and leaves all investment decisions to authorized people.
+
+For hosting, follow the [AWS deployment and reviewer smoke test](docs/aws.md). The [final replay](VALIDATION.md#final-submission-replay) reports first-pass and post-fix results.

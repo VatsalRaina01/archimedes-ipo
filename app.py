@@ -1412,8 +1412,6 @@ def reference_case():
 
 @app.post("/reference")
 def reference():
-    if BUCKET:
-        abort(404)
     s = reference_case()
     if request.form.get("exercise") == "training":
         for name in (

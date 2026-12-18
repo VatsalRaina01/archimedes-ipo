@@ -21,6 +21,7 @@ UNITS = re.compile(
 )
 MULT = {"million": Decimal(1), "crore": Decimal(10), "lakh": Decimal("0.1")}
 YEAR = re.compile(r"(?:FY)?(20\d\d)[*#^]*$", re.I)
+TABLE_HEADER = re.compile(r"^(?:(?:sr|s)\.?(?: no\.?)?\s+)?particulars\b", re.I)
 NUMBER = re.compile(r"(?:\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(?:\.\d+)?")
 BLOCK = re.compile(
     r"(?:subsidiaries|subsidiary|group companies|associate companies|peer group|adjusted figures|pro forma|selling shareholders)\b",
@@ -108,6 +109,8 @@ def label(raw, eps):
     s = re.sub(r"\((?:\d+|[a-z]|[ivx]+)\)|[₹*#^:]+", " ", raw.lower())
     s = re.sub(r"\((?:in |per )?(?:rs\.?|inr|in)?\s*\)", " ", s)
     s = re.sub(r"\s+", " ", s).strip(" .–—-")
+    s = re.sub(r"(?<=[a-z)])\d{1,2}(?:,\d{1,2})*$", "", s)
+    s = re.sub(r"^\d{1,2}[.)]\s+", "", s)
     if re.search(
         r"adjusted|attributable to non|before tax|exceptional|discontinued|excluding|percentage|margin|%|\bother than\b",
         s,
@@ -115,6 +118,8 @@ def label(raw, eps):
         return None
     if re.match(r"(?:net assets? value|nav) per (?:equity )?share\b", s):
         return None if "diluted" in s else "NAV per share"
+    if s in ("eps (basic)", "eps (diluted)"):
+        return "EPS" if s == "eps (basic)" else "Diluted EPS"
     if (
         eps
         and re.match(r"^\(?(?:basic|diluted)\b", s)
@@ -136,7 +141,7 @@ def label(raw, eps):
             r"(?:restated )?profit\s*/\s*\(loss\) for the period/year attributable to owners of the parent",
             "PAT attributable to equity shareholders",
         ),
-        (r"profit after tax for the period/year", "PAT"),
+        (r"(?:restated )?profit after tax for the (?:period/year|year)", "PAT"),
         (r"net ?worth\d{1,2}", "Net worth"),
         (r"net ?worth/ equity attributable to owners of ?our company", "Net worth"),
         (r"net ?worth\b(?:\s*\(.*\))?", "Net worth"),
@@ -147,7 +152,7 @@ def label(raw, eps):
             "PAT",
         ),
         (
-            r"(?:restated )?profit\s*/\s*\(loss\) after tax for the (?:period|year)",
+            r"(?:restated )?profit\s*/\s*\(loss\) after tax for the (?:period|year)(?:\s*/\s*(?:period|year))?",
             "PAT",
         ),
         (r"total (?:current and non-current )?borrowings", "Borrowings"),
@@ -176,7 +181,7 @@ def locate(rows, unit, page, width, prior=None):
     if not unit and not prior:
         return None
     for i, row in enumerate(rows):
-        if not re.match(r"^particulars\b", text(row), re.I):
+        if not TABLE_HEADER.match(text(row)):
             continue
         headers = []
         for j in range(i, min(len(rows), i + 10)):
@@ -241,6 +246,40 @@ def locate(rows, unit, page, width, prior=None):
                 )
                 and all(re.search(interim, c) for c in columns[:k] + columns[k + 3 :])
             ]
+            # Some dates wrap their years onto a second baseline. Bind each
+            # printed month/day to the numeric column containing both words.
+            dates = []
+            for k, right in enumerate(anchors):
+                left = anchors[k - 1] + 2 if k else right - gap
+                parts = [
+                    text(w for w in line if left < w.mid <= right + 2)
+                    for line in rows[i:j]
+                ]
+                dates.append(
+                    re.findall(
+                        r"\b(march 31|june 30|september 30|december 31)\b",
+                        " ".join(parts),
+                        re.I,
+                    )
+                )
+            if not spans and all(len(parts) == 1 for parts in dates):
+                flags = [parts[0].lower() == "march 31" for parts in dates]
+                if sum(flags) == 3:
+                    for k in range(count - 2):
+                        if not all(flags[k : k + 3]):
+                            continue
+                        lo = anchors[k - 1] + 2 if k else anchors[0] - gap
+                        hi = anchors[k + 2] + 2
+                        parents = rows[max(0, i - 4) : j]
+                        annual_title = " ".join(
+                            text(w for w in r if lo < w.mid <= hi) for r in parents
+                        )
+                        if re.search(
+                            r"\b(?:year ended|fiscal years?)\b", annual_title, re.I
+                        ) and not re.search(
+                            r"\b(?:half|quarter|months?|interim)\b", annual_title, re.I
+                        ):
+                            spans.append(k)
             if len(spans) == 1:
                 annual_start = spans[0]
             else:
@@ -450,6 +489,9 @@ def recover(tp, flat, page, width, prior=None, preceding="", unresolved=None):
     for match in re.finditer(r"\bparticulars\b", flat, re.I):
         before = flat[max(0, match.start() - 1300) : match.start()]
         summaries = list(SUMMARY.finditer(before))
+        if not summaries:
+            anchor = summary_anchor(before)
+            summaries = [anchor] if anchor else []
         if summaries:
             before = before[summaries[-1].start() :]
             if BLOCK.search(before):
@@ -483,16 +525,14 @@ def recover(tp, flat, page, width, prior=None, preceding="", unresolved=None):
         rows = lines(tp)
         # Bind the text match to the same visual table, even when the
         # page also contains an unrelated use-of-proceeds table.
-        starts = [
-            i for i, r in enumerate(rows) if re.match(r"^particulars\b", text(r), re.I)
-        ]
+        starts = [i for i, r in enumerate(rows) if TABLE_HEADER.match(text(r))]
         if len(starts) != len(re.findall(r"\bparticulars\b", flat, re.I)):
             return [], None
         ordinal = len(re.findall(r"\bparticulars\b", flat[: match.start()], re.I))
         if not starts:
             return [], None
         end = starts[ordinal + 1] if ordinal + 1 < len(starts) else len(rows)
-        rows = rows[max(0, starts[ordinal] - 2) : end]
+        rows = rows[max(0, starts[ordinal] - 4) : end]
         table = locate(rows, unit, page, width, active)
         if table:
             return read_rows(rows, table, unresolved), table
@@ -563,9 +603,7 @@ def infer_summary(tp, flat, page, width, unresolved=None):
         ):
             start -= 1
         proposal = [r[:] for r in heading[start:]] + region[i:]
-        if not any(
-            re.match(r"^particulars\b", text(r), re.I) for r in proposal[: i + 1]
-        ):
+        if not any(TABLE_HEADER.match(text(r)) for r in proposal[: i + 1]):
             proposal[0].insert(0, Word("Particulars", 0, 0, 1, 1))
         table = locate(proposal, units.pop(), page, width)
         if table:

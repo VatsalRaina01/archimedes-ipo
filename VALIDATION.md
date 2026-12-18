@@ -120,3 +120,24 @@ python verify_layout.py ../Vikram.pdf ../JSW.pdf
 The fallback inspects numeric rows and reconstructs annual columns from nearby headings, scale and geometry. An issuer summary or a reference to the issuer's restated financial information anchors the search. Unclassified rows and suspected gaps in annual fields appear under Review and in the exceptions CSV. A reviewer can inspect the source page and submit a cited correction. Coverage is limited to recognised text summaries on the first 60 unrotated pages.
 
 Across 21 predefined comparisons per public filing, Awfis matched 17, Blue Jet Healthcare matched 2, and a separate Concord Biotech holdout matched 17. All remaining selected fields were missing. Prior to these changes Awfis and Blue Jet each matched 2. The final build generated draft briefings for Awfis and Concord. Blue Jet had insufficient inputs. Each upload produced four readable draft exports. Review alerts appeared for all three. For Awfis and Blue Jet the review screen, exception CSV and source image endpoint were checked directly. The existing fourteen-filing replay also passed during development.
+
+## Final submission replay
+
+The current replay covers 396 selected fields in 19 filings. Of these, 393 matched the expected value, unit, physical PDF page and document digest. Three annual Awfis revenue fields remained open. Its printed line refers to contracts with customers. The reviewer should reconcile that basis with revenue from operations before using the figures. The test opens the working spreadsheet, note, exception report and audit trail for every case.
+
+| Filing | Earlier run | Final replay |
+| --- | ---: | ---: |
+| Fourteen earlier regression filings | See filing-level results above | 291/291 |
+| Awfis | 17/21 | 18/21 |
+| Blue Jet Healthcare | 2/21 | 21/21 |
+| Concord Biotech | 17/21 | 21/21 |
+| Inventurus Knowledge Solutions | 2/21 on first exposure | 21/21 |
+| Jyoti CNC Automation | 15/21 on first exposure | 21/21 |
+
+Inventurus and Jyoti were new to this test session and were tested sequentially on different revisions. Inventurus exposed serial-numbered rows and split headers. Jyoti exposed alternate CIN and profit wording. Both became development examples after the first run. The two first attempts together matched 17 of 42 selected fields. The replay characterizes regression coverage only. It does not measure full-note accuracy or analyst time saved.
+
+Download the [Inventurus RHP](https://www.sebi.gov.in/sebi_data/attachdocs/dec-2024/1733477534705.PDF) and [Jyoti final prospectus](https://www.sebi.gov.in/sebi_data/attachdocs/jan-2024/1705060991840.pdf). Run the original PDFs through the normal upload and export workflow with the command below.
+
+```sh
+python verify_layout.py ../Inventurus.pdf ../Jyoti.pdf
+```
