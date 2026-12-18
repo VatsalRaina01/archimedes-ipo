@@ -6,6 +6,10 @@ Archimedes turns IPO filings into an Excel working, a draft investment committee
 
 ![A fictional issuer with a group exposure exception and source-linked valuation](docs/overview.png)
 
+## What a reviewer can verify
+
+On 19 December the unchanged application processed three fresh public IPO filings. All 80 populated numeric inputs matched their cited pages. Emcure disclosed two different FY21 operating-revenue figures. The desk showed both and blocked briefing until review. India Shelter also illustrates a limitation: its use-of-proceeds excerpt ended at a table heading. Open **Review → Check passage** and inspect the source before accepting a narrative. See the [field-level evidence](docs/holdout.csv) and [frozen-build results](VALIDATION.md#frozen-build-test-on-three-new-filings-19-december-2026).
+
 ## Run locally
 
 Use **Python 3.11**. The default demo requires no API key, cloud account, OCR installation or model download.

@@ -141,3 +141,22 @@ Download the [Inventurus RHP](https://www.sebi.gov.in/sebi_data/attachdocs/dec-2
 ```sh
 python verify_layout.py ../Inventurus.pdf ../Jyoti.pdf
 ```
+## Frozen-build test on three new filings, 19 December 2026
+
+Before any changes, the application at commit 699f3a9 processed two previously unused red herring prospectuses and one previously unused draft through the local upload workflow. No issuer rules, manual mappings, case edits or reviewer selections were applied. Each PDF had its own Mainboard case. The test exercised the rendered Review route, source-page image endpoint, briefing action and four exports. No bank systems were contacted.
+
+| SEBI filing | Populated numeric inputs checked | What the reviewer saw |
+| --- | ---: | --- |
+| [DOMS Industries RHP](https://www.sebi.gov.in/sebi_data/attachdocs/dec-2023/1701689941844.pdf) | 22/22 | PDF page 28 separates annual results from a later six-month column. FY21 PAT and EPS retained their negative signs. Unmapped rows included EBITDA and borrowing components. |
+| [India Shelter Finance RHP](https://www.sebi.gov.in/sebi_data/attachdocs/dec-2023/1702033205783.PDF) | 21/21 | On PDF page 26, two interim columns precede three annual columns. Total outstanding borrowings appeared in the unmapped-row alert. The objects excerpt stopped at “S. No.”. The Review screen and exception CSV requested a passage check. The analyst still needs to read the onward-lending row on page 25. |
+| [Emcure Pharmaceuticals DRHP](https://www.sebi.gov.in/sebi_data/attachdocs/dec-2023/1703071663670.pdf) | 37/37 | FY21 operating revenue differs between PDF pages 33 and 99 (60,564.15 and 50,334.74 INR million). Review displayed both candidates, the exception CSV marked a high-priority conflict and briefing generation returned HTTP 409. The working draft and its exception record remained available for inspection. |
+
+[Field-level audit](docs/holdout.csv) covers every populated numeric source input in these cases. The check compares the printed amount with its sign, field, period, unit and PDF page. Zero observed silent numeric discrepancies across 80 populated inputs. Withheld values, missing fields, narrative quality and downstream calculations are outside that denominator. Page numbers are one-based PDF positions. All three unmapped-row alerts were present in the rendered reviewer page and exported exception report, and each linked page returned a PNG. All 12 exports opened as spreadsheets, Word drafts or readable CSVs. Two briefing requests succeeded. One was blocked by the conflict. These observations do not measure analyst time or bank-wide policy compliance.
+
+### Repeating the holdout
+
+Download each linked filing, verify its SHA-256 against the field audit, start a new Mainboard case with the issuer name, and upload the PDF as Public, owner Issuer. Choose RHP for DOMS and India Shelter and Official filing for the Emcure draft. Leave inputs untouched. Compare Working against the audit, inspect Review and open the source page. Generate a briefing and download the four files under Outputs. For Emcure retain the conflicting candidates and export the current unresolved revision. For a production review, trace the reason for the difference before recording a choice.
+
+### How the result relates to the UC2 brief
+
+The four outputs, evidence review and conflict controls are demonstrated. The 95% mandatory-field target requires a denominator that includes all required missing fields. The 80 numeric inputs cannot establish that target. The previous Tonbo workbook and sample-note checks are described above. A banking reviewer still needs to confirm clause applicability and note quality with authorized inputs. The 60% first-draft time-saving target requires paired analyst trials. The local Flask test does not validate AWS or browser interaction by a human.
