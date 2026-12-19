@@ -90,7 +90,7 @@ python verify_team.py
 python verify_general.py
 ```
 
-The smoke test checks the demo and a second issuer. The edge and team suites cover 66 tests. Run `python verify_general.py` for nine more checks including 250 seeded cases. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
+The smoke test checks the demo and a second issuer. The edge and team suites cover 66 tests. Run `python verify_general.py` for 13 more checks including 250 seeded cases. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
 
 Run `python verify_layout.py ../Vikram.pdf ../JSW.pdf` to test the split-page and shared-heading examples. The [table tests](VALIDATION.md#adaptive-table-extraction-18-december-2026) cover 291 selected fields across fourteen filings. The guide separates first attempts from retests. The app never loads the reference file.
 

@@ -7,6 +7,11 @@ from decimal import Decimal as D
 GRADES = "AAA AA+ AA AA- A+ A A- BBB+ BBB BBB- BB+ BB BB- B+ B B- C D".split()
 
 
+def issuer_key(name):
+    name = re.sub(r"\b(?:limited|ltd)\.?$", "", name.casefold().strip())
+    return re.sub(r"[\s.]+", "", name)
+
+
 def quality(f):
     # Ordinal review aid. A score is not a probability of correctness.
     if f.get("reviewed"):
@@ -366,6 +371,25 @@ def discrepancies(s):
             lambda a, b: a > b,
             "Anchor price exceeds the selected band. Verify the filing.",
         )
+    categories = [
+        "QIB ex-anchor shares",
+        "Non-institutional shares",
+        "Retail shares",
+        "Employee reserved shares",
+    ]
+    known = [key for key in categories if key in f]
+    if 0 < len(known) < len(categories):
+        test(
+            known + ["Post-anchor offer shares"],
+            lambda *v: sum(v[:-1]) > v[-1],
+            "Reported categories already exceed the post-anchor offer.",
+        )
+    for key in ["Post-anchor offer shares", "Total anchor shares", *categories]:
+        test(
+            [key, "Post issue shares"],
+            lambda part, total: part > total,
+            "Allocation exceeds post-issue shares.",
+        )
     if f.get("Issue type", {}).get("value", "").lower() == "offer for sale only":
         test(
             ["Pre issue shares", "Post issue shares"],
@@ -393,13 +417,7 @@ def discrepancies(s):
             "Anchor plus post-anchor shares do not match the offer.",
         )
     test(
-        [
-            "QIB ex-anchor shares",
-            "Non-institutional shares",
-            "Retail shares",
-            "Employee reserved shares",
-            "Post-anchor offer shares",
-        ],
+        categories + ["Post-anchor offer shares"],
         lambda *a: sum(a[:4]) != a[4],
         "Post-anchor category totals do not reconcile.",
     )

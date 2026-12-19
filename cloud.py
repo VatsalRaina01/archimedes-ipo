@@ -1,14 +1,19 @@
 """HTTP API v2 adapter and SQS document worker."""
 
 import base64
+import csv
 import hashlib
 import json
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile
 
 from flask import session
-from app import workspace, BUCKET, app, ingest, load, save, storage
+from pypdfium2 import PdfiumError
 from werkzeug.exceptions import Conflict
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Response
+
+from app import BUCKET, app, ingest, load, save, storage, workspace
 
 
 def status(job, message, actor=None):
@@ -49,6 +54,10 @@ def run_job(data):
             status(job, "Completed. Open the latest case revision.")
         except Conflict:
             raise
+        except (csv.Error, BadZipFile, ParseError, PdfiumError):
+            status(
+                job, "Could not parse document: check quoting, file type or encryption."
+            )
         except (ValueError, KeyError, ArithmeticError) as err:
             status(job, "Could not parse document: " + str(err)[:160])
 

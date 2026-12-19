@@ -13,7 +13,7 @@ import pypdfium2 as pdf
 
 import filing
 import table_reader
-from controls import GRADES, anchor_rows, discrepancies, extract_more
+from controls import GRADES, anchor_rows, discrepancies, extract_more, issuer_key
 
 
 def now():
@@ -445,7 +445,7 @@ def extract(path, source, bilingual=False, private=False):
                     page.close()
                     continue
 
-            def add(key, value, unit, excerpt):
+            def add(key, value, unit, excerpt, index=index):
                 found.append(observation(key, value, unit, source, index + 1, excerpt))
 
             flat = " ".join(text.split())
@@ -453,7 +453,7 @@ def extract(path, source, bilingual=False, private=False):
             filing.financials(flat, add)
             filing.interim_columns(flat, add)
 
-            def capture(k, v, u, e):
+            def capture(k, v, u, e, index=index):
                 candidates.setdefault(k, observation(k, v, u, source, index + 1, e))
 
             filing.excerpt_candidates(flat, previous, capture, text)
@@ -1424,7 +1424,7 @@ def analyse(state):
                 scope + " subscription outstanding",
                 "Proposed application",
             ],
-            lambda a, b, c: a * rate - b - c if a > 0 else None,
+            lambda a, b, c, rate=rate: a * rate - b - c if a > 0 else None,
             f"A*{rate}-B-C",
             "INR Cr",
         )
@@ -1595,15 +1595,9 @@ def analyse(state):
             )
         )
     if "Issuer name" in facts:
-
-        def normalize(x):
-            return re.sub(
-                "[^0-9a-z]",
-                "",
-                re.sub(r"\b(?:limited|ltd)\.?$", "", x.casefold().strip()),
-            )
-
-        if normalize(state["name"]) != normalize(facts["Issuer name"]["value"]):
+        if not issuer_key(state["name"]) or issuer_key(state["name"]) != issuer_key(
+            facts["Issuer name"]["value"]
+        ):
             exceptions.append(
                 (
                     "Issuer name",

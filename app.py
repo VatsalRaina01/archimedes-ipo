@@ -30,7 +30,7 @@ import accounts
 import mapping
 import review_control
 from briefing import local_rank, validate_selection
-from controls import GRADES, quality, severity
+from controls import GRADES, issuer_key, quality, severity
 from engine import D, analyse, extract, now, observation
 from exports import export
 from intake import evidence_list, find_passages
@@ -694,6 +694,8 @@ def ingest(s, name, body, metadata=None):
             "fy",
             "requested_from",
             "status",
+            "request_status",
+            "issuer",
         }
         if unknown:
             raise ValueError(
@@ -704,6 +706,8 @@ def ingest(s, name, body, metadata=None):
             set(headers)
         ) != len(headers):
             raise ValueError("CSV requires unique field, value and evidence columns.")
+        existing = s["facts"].get("Issuer name", {}).get("value")
+        issuer = issuer_key(existing) if existing else None
         for i, cells in enumerate(rows, 2):
             if not cells:
                 continue
@@ -713,7 +717,30 @@ def ingest(s, name, body, metadata=None):
                 )
             row = dict(zip(headers, cells))
             try:
+                status = clean(row.get("status", ""), 80).casefold()
+                if status not in ("", "confirmed", "verified", "approved"):
+                    raise ValueError(
+                        "Use only confirmed rows. Download a new evidence request for responses."
+                    )
+                if "issuer" in row:
+                    label = issuer_key(clean(row["issuer"], 255))
+                    if (
+                        not label
+                        or label != issuer_key(s["name"])
+                        or (issuer and issuer != label)
+                    ):
+                        raise ValueError(
+                            "Issuer must match the case and filing. Split issuers into separate cases."
+                        )
+                    issuer = label
                 k, v, unit, excerpt = csv_input(row)
+                if k == "Issuer name":
+                    label = issuer_key(v)
+                    if not label or (issuer and label != issuer):
+                        raise ValueError(
+                            "Issuer differs from another record. Use a separate case."
+                        )
+                    issuer = label
             except ValueError as err:
                 raise ValueError(f"CSV row {i}: {err}") from err
             observations.append(observation(k, v, unit, key, i, excerpt))
@@ -1343,7 +1370,7 @@ def change(cid, action):
         )
         s["audit"][-1].update(unit=f["unit"], source=f["source"])
     elif action == "brief":
-        metrics, checks, issues = analyse(s)
+        metrics, _checks, issues = analyse(s)
         if active_blocks(issues):
             abort(409, "Resolve blocking evidence issues before drafting a briefing.")
         candidates = [
@@ -1555,7 +1582,9 @@ def evidence_request(cid, version):
     s = load(cid, version)
     out = io.StringIO()
     rows = csv.writer(out)
-    rows.writerow(["field", "unit", "value", "evidence", "requested_from", "status"])
+    rows.writerow(
+        ["field", "unit", "value", "evidence", "requested_from", "request_status"]
+    )
     for key, owner, status, doc in evidence_list(s):
         rows.writerow([key, field_unit(key), "", "", owner, status])
     return send_file(
@@ -1637,4 +1666,4 @@ def seed():
 
 if __name__ == "__main__":
     seed()
-    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 8765)), threaded=False)
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "8765")), threaded=False)

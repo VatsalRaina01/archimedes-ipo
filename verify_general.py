@@ -5,7 +5,8 @@ import os
 import random
 import tempfile
 import unittest
-from decimal import Decimal as D, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP
+from decimal import Decimal as D
 from unittest.mock import patch
 
 sandbox = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -13,9 +14,9 @@ os.environ["ARCHIMEDES_DATA"] = sandbox.name
 for key in ("CASE_BUCKET", "REVIEW_PASSWORD", "REVIEWER_CODES"):
     os.environ.pop(key, None)
 import app
+import cloud
 import filing
 import study
-import cloud
 
 
 class General(unittest.TestCase):
@@ -39,7 +40,7 @@ class General(unittest.TestCase):
                 app.ingest(case, "export.csv", body.encode())
             values = {m["key"]: m["value"] for m in app.analyse(case)[0]}
 
-            def check(key, value):
+            def check(key, value, values=values):
                 if value is None:
                     self.assertIsNone(values[key])
                 else:
@@ -186,7 +187,7 @@ class General(unittest.TestCase):
 
     def test_worker_identity(self):
         with (
-            patch.object(cloud, "load", return_value=app.new("Q", "SME")) as load,
+            patch.object(cloud, "load", return_value=app.new("Q", "SME")),
             patch.object(cloud, "storage") as storage,
             patch.object(cloud, "save") as save,
         ):
@@ -203,6 +204,88 @@ class General(unittest.TestCase):
                 storage.return_value.put_object.call_args.kwargs["Key"],
                 "reviewers/panel/jobs/y",
             )
+
+    def test_issuer_bound_batch(self):
+        with app.app.test_request_context():
+            for bad in ("B Limited", "", "AB Limited"):
+                case = app.new("A & B Limited", "Mainboard")
+                with self.assertRaisesRegex(ValueError, "row 3"):
+                    app.ingest(
+                        case,
+                        "x.csv",
+                        (
+                            "field,value,evidence,issuer\nUpper band,240,p,A & B Ltd.\nLower band,235,p,"
+                            + bad
+                        ).encode(),
+                    )
+                self.assertFalse(case["docs"] or case["facts"])
+            with self.assertRaisesRegex(ValueError, "separate case"):
+                app.ingest(
+                    case,
+                    "x.csv",
+                    b"field,value,evidence\nIssuer name,A Ltd,p\nIssuer name,B Ltd,q",
+                )
+            app.ingest(
+                case,
+                "x.csv",
+                b"field,value,evidence,issuer,status\nUpper band,240,p,A & B Ltd,Confirmed",
+            )
+            self.assertEqual(case["facts"]["Upper band"]["value"], "240")
+
+    def test_unconfirmed_status(self):
+        with app.app.test_request_context():
+            case = app.new("Q", "SME")
+            for status in ("Rejected", "pending", "Missing", "Disputed", "N/A"):
+                with self.assertRaisesRegex(ValueError, "row 2"):
+                    app.ingest(
+                        case,
+                        "x.csv",
+                        (
+                            "field,value,evidence,status\nUpper band,240,p," + status
+                        ).encode(),
+                    )
+                self.assertFalse(case["docs"] or case["facts"])
+            app.ingest(
+                case,
+                "x.csv",
+                b"field,value,evidence,request_status\nUpper band,240,p,Missing",
+            )
+            self.assertIn("Upper band", case["facts"])
+
+    def test_partial_overallocation(self):
+        with app.app.test_request_context():
+            for shares in (39, 40, 41):
+                case = app.new("Q", "Mainboard")
+                app.ingest(
+                    case,
+                    "x.csv",
+                    f"field,value,evidence\nRetail shares,60,p\nQIB ex-anchor shares,{shares},p\nPost-anchor offer shares,100,p".encode(),
+                )
+                issues = app.active_blocks(app.analyse(case)[2])
+                self.assertEqual("already exceed" in str(issues), shares > 40)
+
+    def test_bad_worker_upload(self):
+        import io
+
+        for name, raw in [
+            ("bad.csv", b'field,value,evidence\n"unclosed'),
+            ("bad.pdf", b"bad"),
+            ("bad.pptx", b"bad"),
+        ]:
+            with (
+                patch.object(cloud, "load", return_value=app.new("Q", "SME")),
+                patch.object(cloud, "storage") as storage,
+                patch.object(cloud, "save") as save,
+            ):
+                storage.return_value.get_object.return_value = {"Body": io.BytesIO(raw)}
+                cloud.run_job(
+                    dict(case="x", job="y", name=name, parts=1, actor="panel")
+                )
+                save.assert_not_called()
+                self.assertIn(
+                    b"Could not parse",
+                    storage.return_value.put_object.call_args.kwargs["Body"],
+                )
 
     def test_quality_filter(self):
         row = dict(

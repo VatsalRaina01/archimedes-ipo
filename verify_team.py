@@ -203,7 +203,15 @@ class Team(unittest.TestCase):
         resp = self.writer.get(self.url + "/requests/2")
         rows = list(csv.DictReader(io.StringIO(resp.data.decode("utf-8-sig"))))
         self.assertEqual(len(rows), 25)
-        self.assertTrue(all(row["status"] == "Missing" for row in rows))
+        self.assertTrue(all(row["request_status"] == "Missing" for row in rows))
+        answer = io.StringIO()
+        writer = csv.DictWriter(answer, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerow(dict(rows[0], value="Trial rules", evidence="Public trial"))
+        with a.app.test_request_context():
+            case = a.new("Example", "Mainboard")
+            a.ingest(case, "reply.csv", answer.getvalue().encode())
+            self.assertEqual(case["facts"]["Policy version"]["value"], "Trial rules")
         self.assertEqual(
             self.send(
                 self.writer, "upload", file=(io.BytesIO(resp.data), "blank.csv")
