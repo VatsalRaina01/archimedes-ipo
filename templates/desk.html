@@ -38,7 +38,7 @@
 {% endif %}
 <div class="identity">
 <span class="initial">{{(session.actor or 'Local analyst')[:1]|upper}}</span>
-<div><b>{{session.actor or 'Local analyst'}}</b><span>{{g.role|title if g.team else ('Shared demo' if cloud else 'Local workspace')}}</span></div>
+<div><b>{{session.actor or 'Local analyst'}}</b><span>{{g.role|title if g.team else ('Private demo workspace' if cloud else 'Local workspace')}}</span></div>
 {% if session.actor %}<form method="post" action="/logout"><input type="hidden" name="token" value="{{session.token}}"><button>Sign out</button></form>{% endif %}</div>
 </aside>
 <main>
@@ -88,12 +88,18 @@
 {% if current and can('align') %}<form class="line" action="/case/{{s.id}}/align" method="post">{{controls()}}<label>Reason for renaming<input required name="reason" maxlength="500"></label><button>Use issuer name from evidence</button></form>{% endif %}</section>
 {% endif %}
 {% if tab=='Overview' %}
+<section><details><summary>Draft coverage · {% for title,n,total,missing,held in coverage %}{{title}} {{n}}/{{total}}{{" · " if not loop.last}}{% endfor %}</summary>
+<p>Counts show available inputs. Check the sources before relying on them. Some terms may be unpublished at the draft stage. Policy and exposure checks are separate.</p>
+{% for title,n,total,missing,held in coverage %}<article><b>{{title}} · {{n}}/{{total}}</b>
+{% if held %}<p>Disputed · {{held|join(' · ')}}</p>{% endif %}
+{% if missing %}<p>Missing · {{missing|join(' · ')}}</p>{% endif %}</article>{% endfor %}
+<a href="?v={{s.version}}&tab=Review">Review evidence and exceptions</a></details></section>
 <div class="figures">
 {% for key,label in [('Market cap at upper band','Market cap · upper band'),('Upper band P/E (PAT per pre-issue share)','P/E · PAT per pre-issue share'),('OFS value at upper band','Offer for sale'),('Top 5 anchor lines concentration','Top 5 anchor lines')] %}
 {% set m=selected.get(key) %}
 <a href="?v={{s.version}}&tab=Working#calc-{{key|urlencode}}" title="Inspect {{key}}">
 <span>{{label}} {{icon('Open')}}</span>
-<strong>{% if m and m.value is not none %}{{"{:,.2f}".format(m.value|float)}}<em>{{m.unit}}</em>{% else %}<em>Pending</em>{% endif %}</strong>
+<strong>{% if m and m.value is not none %}{{m.value if 0 < (m.value|float|abs) < 0.005 else "{:,.2f}".format(m.value|float)}}<em>{{m.unit}}</em>{% else %}<em>Pending</em>{% endif %}</strong>
 </a>
 {% endfor %}</div>
 
@@ -156,7 +162,7 @@
 <button>Process document</button></div></form>
 <p>Use a public or synthetic PDF, exposure PPTX, policy JSON or CSV with field, value and evidence columns. For market snapshots include provider and retrieval time. DOCX and XLSX templates supply field order only. Prior values and formulas are ignored. Only primary evidence belongs in a calculation.</p>
 {% if not cloud %}<p>Hindi + English uses local Node.js language packs for up to 25 pages with sparse text. Newspaper sheets above 1,500 PDF points show a top 40% preview only. Allow several minutes. Verify transcriptions visually.</p>{% endif %}
-<details><summary>Supported CSV fields</summary>{{fields|join(' · ')}}<p>For annual figures use the item and year, such as Revenue FY2026 or PAT FY2026 in INR Mn, and Diluted EPS FY2026 in INR.</p></details></section>{% endif %}
+<details><summary>Supported CSV fields</summary>{{fields|join(' · ')}}<p>Use one issuer per CSV. Metric, Amount, Source, Units and Fiscal Year are also accepted. Use a four-digit fiscal end year. Explicit INR, INR lakh, INR Cr and INR Mn amounts convert to the required monetary scale. For annual figures use the item and year, such as Revenue FY2026 or PAT FY2026 in INR Mn, and Diluted EPS FY2026 in INR.</p></details></section>{% endif %}
 {% for kind,layout in s.get('layouts',{}).items() %}<section><h2>{{kind|title}} layout</h2><p>{{layout.fields|join(' · ')}}</p><p>{{layout.broken}} broken references excluded. Only labels are used.</p></section>{% endfor %}
 <section><h2>Source register</h2>
 {% for d in s.docs %}<article><div class="spread">{% if not can("source") or d.metadata.source_type=="Template only" %}{{d.name}}{% else %}<a href="/case/{{s.id}}/doc/{{d.hash}}" target="_blank" rel="noopener">{{d.name}}</a>{% endif %}<span>{{d.count}} observations · {{d.scanned|length}} scans</span></div>

@@ -456,7 +456,7 @@ def extract(path, source, bilingual=False, private=False):
             def capture(k, v, u, e):
                 candidates.setdefault(k, observation(k, v, u, source, index + 1, e))
 
-            filing.excerpt_candidates(flat, previous, capture)
+            filing.excerpt_candidates(flat, previous, capture, text)
             preceding, previous = previous, flat
             if contingent_date:
                 bank = re.search(
@@ -606,19 +606,11 @@ def extract(path, source, bilingual=False, private=False):
                 ("Objects of issue", "Objects of the Offer", "For further information"),
             ]:
                 if re.search(r"^" + re.escape(header) + r"\s*$", text, re.M):
-                    passage = flat.partition(header)[2].split(end)[0].strip()
-                    sentences = re.split(r"(?<=[a-z)])\.\s+", passage, maxsplit=1)
-                    excerpt = sentences[0][:650].rstrip(".") + "."
-                    if (
-                        label == "Objects of issue"
-                        and "Our Company will not receive any proceeds from the Offer"
-                        in passage
-                    ):
-                        excerpt = passage[
-                            passage.index(
-                                "Our Company will not receive any proceeds from the Offer"
-                            ) :
-                        ][:620].strip()
+                    start = re.search(r"^" + re.escape(header) + r"\s*$", text, re.M)
+                    passage = (
+                        " ".join(text[start.end() :].split()).split(end)[0].strip()
+                    )
+                    excerpt = filing.passage(label, passage)
                     if len(excerpt) > 30:
                         add(label, excerpt, "text", excerpt)
             if index in risk_pages:
@@ -627,8 +619,9 @@ def extract(path, source, bilingual=False, private=False):
                 )[-1]
                 risk = re.search(r"(?:^|\n)1\.\s+(.+?)(?:\n2\.|$)", risk_text, re.S)
                 if risk:
-                    excerpt = " ".join(risk[1].split())[:650]
-                    add("Risks", excerpt, "text", excerpt)
+                    excerpt = filing.passage("Risks", risk[1], 2)
+                    if excerpt:
+                        add("Risks", excerpt, "text", excerpt)
             if (
                 "Summary of restated consolidated statement of assets and liabilities"
                 in text
@@ -684,9 +677,9 @@ def extract(path, source, bilingual=False, private=False):
                     ("Summary of Industry", "Industry"),
                 ]:
                     paragraph = flat.partition(label)[2]
-                    sentence = paragraph.partition(". ")[0]
-                    if 30 < len(sentence) < 650:
-                        add(field, sentence + ".", "text", sentence + ".")
+                    sentence = filing.passage(field, paragraph)
+                    if sentence:
+                        add(field, sentence, "text", sentence)
             if (
                 "Summary of restated consolidated statement of profit and loss" in text
                 and "million" in text
@@ -754,7 +747,8 @@ def extract(path, source, bilingual=False, private=False):
                     period_keys.update(f["key"].split(" FY")[0] for f in extra)
                     expected = {
                         "Income": r"total income",
-                        "Revenue": r"revenue from operations",
+                        "Revenue": r"revenue from (?:operations|contracts? with customers)",
+                        "Borrowings": r"total (?:outstanding )?borrowings",
                         "Net worth": r"net ?worth",
                         "EPS": r"\bbasic\b",
                         "Diluted EPS": r"\bdiluted\b",
@@ -965,9 +959,9 @@ def analyse(state):
     years = sorted(
         {
             k[-4:]
-            for k in list(facts) + list(state.get("conflicts", {}))
+            for k in list(state["facts"]) + list(state.get("conflicts", {}))
             if re.fullmatch(
-                r"(?:Revenue|Income|PAT|EPS|Diluted EPS|Net worth|EBITDA|Borrowings|Operating cash flow|Total Assets|Total Equity|Total Liabilities) FY20\d\d",
+                r"(?:Revenue|Income|PAT|EPS|Diluted EPS|Net worth|EBITDA|Borrowings|Operating cash flow|Total Assets|Total Equity|Total Liabilities|NAV per share|Cash and equivalents|PAT attributable to equity shareholders) FY20\d\d",
                 k,
             )
         }

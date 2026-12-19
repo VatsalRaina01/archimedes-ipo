@@ -4,18 +4,79 @@ import re
 from decimal import Decimal as D
 
 
-def excerpt_candidates(flat, previous, put):
+def passage(key, body, count=1):
+    """Return continuous source text. Never punctuate a clipped sentence."""
+    body = " ".join(body.split())
+    if key == "Objects of issue":
+        # Keep numbered use-of-funds rows together with the amount heading.
+        table = re.search(
+            r"\b(?:s(?:r)?\.?\s*no\.?|particulars)\s+.{1,240}?\b1[.)]\s+.{10,900}?\btotal(?: net proceeds)?\s+[^\s]+(?:\s+(?:100(?:\.0+)?%?|\[.\]))?",
+            body[:1550],
+            re.I,
+        )
+        if (
+            table
+            and not table[0].lower().startswith("particulars")
+            and re.search(r"proceeds|objects|utili[sz]ation", body[: table.end()], re.I)
+        ):
+            return body[: table.end()]
+        unnumbered = re.search(
+            r"\bparticulars\s+.{10,1050}?\b(?:total(?: net proceeds)?|net proceeds)(?:\(\d+\))*\s+(?:\[[^\]]{1,3}\]|[\d,]+(?:\.\d+)?)",
+            body[:1400],
+            re.I,
+        )
+        if unnumbered and "net proceeds" in body[:200].lower():
+            return body[: unnumbered.end()]
+        if re.search(r"\b(?:s(?:r)?\.?\s*no\.?|particulars)\s+", body[:300], re.I):
+            return ""
+    ends = []
+    for match in re.finditer(r"[.?!](?=\s|$)", body[:1201]):
+        stop = match.end()
+        if re.search(
+            r"(?:\b(?:no|mr|mrs|dr|rs|sr|ltd|inc|e\.g|i\.e)|\b[A-Z]|(?:^|\s)\d{1,2})\.$",
+            body[:stop],
+            re.I,
+        ):
+            continue
+        if stop >= 25 and len(body[:stop].split()) >= 5:
+            ends.append(stop)
+            if len(ends) == count:
+                break
+    return body[: ends[-1]] if ends else ""
+
+
+def excerpt_candidates(flat, previous, put, original=""):
     """Require a section heading and preserve the original sentences."""
     head = re.sub(r"^\d{1,4} ", "", flat)
 
     def take(key, body, count=1):
-        sentences = re.split(r"(?<=[.!?]) (?=[A-Z])", body.strip())
-        value = " ".join(sentences[:count])
-        if 24 < len(value) <= 820 and value[-1] in ".!?":
+        value = passage(key, body, count)
+        if value:
             put(key, value, "text", value)
 
-    if re.match(r"Internal Risk Factors 1\. ", head, re.I):
-        take("Risks", head.split("1. ", 1)[1], 2)
+    risk = re.search(
+        r"\binternal risk factors (?:risks (?:relating|related) to (?:our |the )?business )?1[.)] (.+)",
+        head,
+        re.I,
+    )
+    if risk:
+        take("Risks", re.split(r" 2[.)] [A-Z]", risk[1], 1)[0], 2)
+    profile = re.search(
+        r"\b(?:summary of our (?:primary )?business|primary business of our company) ((?:we |our company ).+)",
+        head,
+        re.I,
+    )
+    if profile:
+        take("Issuer profile", profile[1], 2)
+    strengths = re.search(
+        r"^\s*our (?:competitive )?strengths\s*$", original, re.I | re.M
+    )
+    if strengths:
+        body = " ".join(original[strengths.end() :].split())
+        take("Strengths", body, 2)
+        if 45 <= len(body) <= 240 and not re.search(r"[.!?:]", body):
+            # A heading at the foot of a page is only an issuer claim.
+            put("Strengths", body, "text", body)
     if (
         re.match(r"Overview We (are|design|manufacture|provide) ", head)
         and "OUR BUSINESS" in previous[:90]

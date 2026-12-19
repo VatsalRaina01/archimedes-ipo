@@ -123,12 +123,12 @@ Across 21 predefined comparisons per public filing, Awfis matched 17, Blue Jet H
 
 ## Final submission replay
 
-The current replay covers 396 selected fields in 19 filings. Of these, 393 matched the expected value, unit, physical PDF page and document digest. Three annual Awfis revenue fields remained open. Its printed line refers to contracts with customers. The reviewer should reconcile that basis with revenue from operations before using the figures. The test opens the working spreadsheet, note, exception report and audit trail for every case.
+The updated replay matched all 396 selected fields in 19 filings by value, unit, physical PDF page and document digest. The earlier build matched 393. The reader now recognises the full row label “Revenue from contract with customers” and its plural form. Review the cited revenue basis before comparing issuers. The test opens the working spreadsheet, note, exception report and audit trail for every case.
 
 | Filing | Earlier run | Final replay |
 | --- | ---: | ---: |
 | Fourteen earlier regression filings | See filing-level results above | 291/291 |
-| Awfis | 17/21 | 18/21 |
+| Awfis | 17/21 | 21/21 |
 | Blue Jet Healthcare | 2/21 | 21/21 |
 | Concord Biotech | 17/21 | 21/21 |
 | Inventurus Knowledge Solutions | 2/21 on first exposure | 21/21 |
@@ -160,3 +160,15 @@ Download each linked filing, verify its SHA-256 against the field audit, start a
 ### How the result relates to the UC2 brief
 
 The four outputs, evidence review and conflict controls are demonstrated. The 95% mandatory-field target requires a denominator that includes all required missing fields. The 80 numeric inputs cannot establish that target. The previous Tonbo workbook and sample-note checks are described above. A banking reviewer still needs to confirm clause applicability and note quality with authorized inputs. The 60% first-draft time-saving target requires paired analyst trials. The local Flask test does not validate AWS or browser interaction by a human.
+
+## Post-fix checks on 19 December
+
+Replaying the three original holdouts kept the 80 original checks intact. India Shelter page 26 also matched three newly recognised annual borrowing amounts in INR million, 29,734.28 for FY2023, 20,593.95 for FY2022 and 14,807.18 for FY2021. The two interim columns were excluded. The page 25 extract now contains the 6,400 onward-lending amount. Each filing had six narrative entries, including an industry report title and a first risk. Strengths may be a heading only. These entries are partial extracts subject to review. The Emcure conflict continued to block briefing. All twelve exports opened.
+
+Run `python verify_general.py` for nine automated checks. A fixed seed draws 250 scenarios across Mainboard and SME with varying years, shares, prices, profits and revenues. It checks 500 results against separate market cap and margin calculations, including an unavailable margin at zero revenue. It also checks grouped numbers, negative values, malformed CSVs, conflicting prices, per-user paths, historical revision reads, worker attribution and the timing quality filter.
+
+The trial report shows acceptance rates for each workflow, paired and pooled time reductions and medians by task order where recorded. No independent timing data is included. The 26-item overview is a working checklist. It does not establish the full UC2 mandatory-field score.
+
+### Hosted verification
+
+The Mumbai stack processed a real public DOMS upload through the queue. The test opened the cited page image, generated the briefing, parsed the workbook, note and both CSVs and verified uploader attribution. Three other logins could not see the case in their register. Requests for the case, workbook revision, evidence and job status returned 404 for each of those logins. Signing out required authentication again. This exercises ordinary app access boundaries with demo accounts, without assessing production security or concurrency under load.

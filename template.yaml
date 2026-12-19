@@ -6,6 +6,12 @@ Parameters:
     Type: String
     NoEcho: true
     MinLength: 16
+  ReviewerCodes:
+    Type: String
+    Default: ''
+    NoEcho: true
+    MaxLength: 2000
+    AllowedPattern: '^([a-z][a-z0-9_-]{2,39}:[a-f0-9]{64}(;[a-z][a-z0-9_-]{2,39}:[a-f0-9]{64})*)?$'
   SessionKey:
     Type: String
     NoEcho: true
@@ -60,6 +66,7 @@ Resources:
           ARCHIMEDES_DATA: /tmp/archimedes
           SESSION_KEY: !Ref SessionKey
           REVIEW_PASSWORD: !Ref ReviewerPassword
+          REVIEWER_CODES: !Ref ReviewerCodes
       Policies:
         - S3CrudPolicy: {BucketName: !Ref Store}
         - SQSSendMessagePolicy: {QueueName: !GetAtt Jobs.QueueName}

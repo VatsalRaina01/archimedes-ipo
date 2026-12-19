@@ -22,7 +22,7 @@ UNITS = re.compile(
 MULT = {"million": Decimal(1), "crore": Decimal(10), "lakh": Decimal("0.1")}
 YEAR = re.compile(r"(?:FY)?(20\d\d)[*#^]*$", re.I)
 TABLE_HEADER = re.compile(r"^(?:(?:sr|s)\.?(?: no\.?)?\s+)?particulars\b", re.I)
-NUMBER = re.compile(r"(?:\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(?:\.\d+)?")
+NUMBER = re.compile(r"(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d+)?")
 BLOCK = re.compile(
     r"(?:subsidiaries|subsidiary|group companies|associate companies|peer group|adjusted figures|pro forma|selling shareholders)\b",
     re.I,
@@ -155,7 +155,8 @@ def label(raw, eps):
             r"(?:restated )?profit\s*/\s*\(loss\) after tax for the (?:period|year)(?:\s*/\s*(?:period|year))?",
             "PAT",
         ),
-        (r"total (?:current and non-current )?borrowings", "Borrowings"),
+        (r"(?:total )?revenue from contracts? with customers", "Revenue"),
+        (r"total (?:outstanding |current and non-current )?borrowings", "Borrowings"),
         (r"total (assets|liabilities|equity)", ""),
     ]:
         match = re.fullmatch(pattern, s)

@@ -4,24 +4,33 @@ import base64
 import hashlib
 import json
 
-from app import BUCKET, app, ingest, load, save, storage
+from flask import session
+from app import workspace, BUCKET, app, ingest, load, save, storage
 from werkzeug.exceptions import Conflict
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Response
 
 
-def status(job, message):
-    storage().put_object(Bucket=BUCKET, Key="jobs/" + job, Body=message.encode())
+def status(job, message, actor=None):
+    storage().put_object(
+        Bucket=BUCKET,
+        Key=workspace(actor or session["actor"]) + "jobs/" + job,
+        Body=message.encode(),
+    )
 
 
 def run_job(data):
     cid, job, name = data["case"], data["job"], data["name"]
-    s = load(cid)
     with app.test_request_context():
+        actor = data["actor"]
+        session["actor"] = actor
+        s = load(cid)
         try:
             parts = [
                 storage()
-                .get_object(Bucket=BUCKET, Key=f"staging/{cid}/{job}/{i}")["Body"]
+                .get_object(Bucket=BUCKET, Key=f"staging/{actor}/{cid}/{job}/{i}")[
+                    "Body"
+                ]
                 .read()
                 for i in range(data["parts"])
             ]
@@ -54,7 +63,11 @@ def handler(event, context):
                 failed.append({"itemIdentifier": record["messageId"]})
                 try:
                     data = json.loads(record["body"])
-                    status(data["job"], "Processing failed. Check the source or retry.")
+                    status(
+                        data["job"],
+                        "Processing failed. Check the source or retry.",
+                        data["actor"],
+                    )
                 except (KeyError, ValueError, TypeError):
                     continue
         return {"batchItemFailures": failed}

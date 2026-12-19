@@ -24,3 +24,4 @@ jobs:
       - run: python verify_demo.py
       - run: python verify_edges.py
       - run: python verify_team.py
+      - run: python verify_general.py

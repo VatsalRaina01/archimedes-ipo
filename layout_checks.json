@@ -384,11 +384,6 @@
       "Net worth FY2023": ["1693.64", "INR Mn", 29],
       "Net worth FY2022": ["947.21", "INR Mn", 29],
       "Net worth FY2021": ["1507.53", "INR Mn", 29]
-    },
-    "expected_gaps": {
-      "Revenue FY2021": "missing",
-      "Revenue FY2022": "missing",
-      "Revenue FY2023": "missing"
     }
   },
   "59f04df22cf0eacfbc60fd14213223dc29d372d21d9d675b17dd6cc53a68ba93": {

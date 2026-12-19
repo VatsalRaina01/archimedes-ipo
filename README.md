@@ -8,7 +8,23 @@ Archimedes turns IPO filings into an Excel working, a draft investment committee
 
 ## What a reviewer can verify
 
-On 19 December the unchanged application processed three fresh public IPO filings. All 80 populated numeric inputs matched their cited pages. Emcure disclosed two different FY21 operating-revenue figures. The desk showed both and blocked briefing until review. India Shelter also illustrates a limitation: its use-of-proceeds excerpt ended at a table heading. Open **Review → Check passage** and inspect the source before accepting a narrative. See the [field-level evidence](docs/holdout.csv) and [frozen-build results](VALIDATION.md#frozen-build-test-on-three-new-filings-19-december-2026).
+On 19 December the unchanged application processed three fresh public IPO filings. All 80 populated numeric inputs matched their cited pages. Emcure disclosed two different FY21 operating-revenue figures. The desk showed both and blocked briefing until review. The initial India Shelter excerpt stopped at a table heading. The updated reader captures the onward-lending row, general corporate purposes and total. On replay it also recovered three annual borrowing amounts. Open **Review → Check passage** and inspect the source before accepting a narrative. See the [field-level evidence](docs/holdout.csv) and [frozen-build results](VALIDATION.md#frozen-build-test-on-three-new-filings-19-december-2026).
+
+The current [regression replay](VALIDATION.md#final-submission-replay) matched 396 selected fields across 19 development filings. The Overview checklist counts available offer terms, latest-year figures and narrative sections. Expand it to see missing and disputed fields. Availability alone cannot establish accuracy.
+
+### Test a new dataset
+
+Use one issuer per case. Upload a UTF-8 CSV export with field, value and evidence columns. An optional unit and fiscal year make the basis explicit. This example uses alternative column names accepted by the same importer.
+
+```csv
+Metric,Amount,Fiscal Year,Units,Source
+Revenue,"1,240.50",2025,INR Cr,Annual report page 45
+PAT,(120.50),2025,INR lakh,Annual report page 45
+Upper band,240,,INR,Price announcement
+Post issue shares,100000000,,shares,Capital structure
+```
+
+The example should show INR 12,405 million in revenue, a loss of INR 12.05 million and INR 2,400 crore in market capitalisation. Unknown columns and fields require mapping before import. Avoid combining issuers or supplying an arbitrary database dump. Use public or fictional data on the hosted site.
 
 ## Run locally
 
@@ -71,9 +87,10 @@ In Excel, select a document ID in Inputs to open the corresponding Sources row. 
 python verify_demo.py
 python verify_edges.py
 python verify_team.py
+python verify_general.py
 ```
 
-The smoke test checks the demo and a second issuer. The other two suites cover **66 controls and workflow tests**. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
+The smoke test checks the demo and a second issuer. The edge and team suites cover 66 tests. Run `python verify_general.py` for nine more checks including 250 seeded cases. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
 
 Run `python verify_layout.py ../Vikram.pdf ../JSW.pdf` to test the split-page and shared-heading examples. The [table tests](VALIDATION.md#adaptive-table-extraction-18-december-2026) cover 291 selected fields across fourteen filings. The guide separates first attempts from retests. The app never loads the reference file.
 
@@ -85,6 +102,6 @@ The example issuer, policy thresholds, exposure figures and scenarios are fictio
 
 The default local data folder is `data/`. Before committing changes from a fresh clone, keep working files outside the checkout with `ARCHIMEDES_DATA` or add the data folder and environment files to your local Git exclusions.
 
-The default server binds to loopback and uses a single local identity. Keep it off public interfaces. Local team mode supports assigned analyst and reviewer pairs for new private cases. A blank assignment creates a shared case. The optional cloud adapter is a deployment example and requires separate validation. This prototype provides decision support and leaves all investment decisions to authorized people.
+The default server binds to loopback and uses a single local identity. Keep it off public interfaces. Local team mode supports assigned analyst and reviewer pairs for new private cases. A blank assignment creates a shared case. The AWS demo separates reviewer workspaces by username. Use the individual login provided privately. This prototype provides decision support and leaves all investment decisions to authorized people.
 
 For hosting, follow the [AWS deployment and reviewer smoke test](docs/aws.md). The [final replay](VALIDATION.md#final-submission-replay) reports first-pass and post-fix results.

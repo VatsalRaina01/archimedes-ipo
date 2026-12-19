@@ -1,6 +1,6 @@
-# Deploy the shared reviewer demo on AWS
+# Deploy the reviewer demo on AWS
 
-Use a team sandbox account and public or synthetic documents. The hosted mode has one shared reviewer password. All signed-in reviewers can see the shared cases. The web Lambda serves the desk through API Gateway. Uploads go to a private S3 bucket in chunks. An SQS worker processes the filing and writes a versioned case. The worker can call Textract for scanned pages.
+Use a team sandbox account and public or synthetic documents. Sign in as `owner` with ReviewerPassword to access the original workspace. Assign each panel member a different login. The application scopes cases, revisions, jobs and uploads by account. All demo reviewers have the same capabilities inside their own workspace. The bucket and Lambda execution roles remain shared. The web Lambda serves the desk through API Gateway. Uploads go to a private S3 bucket in chunks. An SQS worker processes the filing and writes a versioned case. The worker can call Textract for scanned pages.
 
 ## Before deployment
 
@@ -27,7 +27,13 @@ sam build --use-container
 sam deploy --guided --profile aureka --region ap-south-1
 ```
 
-Continue after each command succeeds. Choose stack name archimedes-prototype. Enter a new random reviewer password of at least 16 characters and a separate random session key of at least 32 characters from your password manager. Set Owner to your team name. Review the change set and generated IAM roles. Keep rollback enabled and choose N for saving arguments to the configuration file. API Gateway is internet reachable and Flask requires a password. Share the password privately with the panel.
+Continue after each command succeeds. Choose stack name archimedes-prototype. Enter a new random reviewer password of at least 16 characters and a separate random session key of at least 32 characters from your password manager. Set Owner to your team name. Review the change set and generated IAM roles. Keep rollback enabled and choose N for saving arguments to the configuration file. API Gateway is internet reachable and Flask requires a password. Keep the owner password private. For the optional ReviewerCodes parameter, generate one high-entropy code per reviewer in a private terminal. Each output line contains the username, private login code and configuration entry. Pass only the final column joined with semicolons as ReviewerCodes. Keep the codes out of Git, slides and logs. Never reuse a username for a different person because case access follows the username.
+
+```sh
+python -c "import secrets,hashlib; name='panel1'; code=secrets.token_urlsafe(24); print(name,code,name+':'+hashlib.sha256(code.encode()).hexdigest())"
+```
+
+For example, the format for two accounts is `panel1:<digest>;panel2:<digest>`. Use random codes only. Rotate or remove the matching entry to invalidate sessions. This is a demo access model. Production use requires managed identities, role enforcement and audit retention controls.
 
 ## Verify the hosted URL
 

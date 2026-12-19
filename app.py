@@ -123,6 +123,39 @@ with sqlite3.connect(DB) as db:
     )
 
 
+def workspace(actor):
+    if actor == "owner":
+        return ""
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{2,39}", actor or ""):
+        abort(403)
+    return f"reviewers/{actor}/"
+
+
+def case_prefix():
+    return workspace(session.get("actor")) + "cases/"
+
+
+def hosted_stamp(actor):
+    # Session binding is separate from the access code verifier.
+    import hmac
+
+    if actor == "owner":
+        verifier = hashlib.sha256(os.environ["REVIEW_PASSWORD"].encode()).hexdigest()
+    else:
+        codes = dict(
+            pair.split(":", 1)
+            for pair in os.getenv("REVIEWER_CODES", "").split(";")
+            if pair
+        )
+        verifier = codes.get(actor)
+    if not verifier:
+        return None, None
+    stamp = hmac.new(
+        app.secret_key.encode(), (actor + ":" + verifier).encode(), "sha256"
+    ).hexdigest()
+    return verifier, stamp
+
+
 def save(s):
     rev = s["version"] + 1
     if BUCKET:
@@ -131,7 +164,7 @@ def save(s):
         try:
             storage().put_object(
                 Bucket=BUCKET,
-                Key=f"cases/{s['id']}/{rev:08}.json",
+                Key=f"{case_prefix()}{s['id']}/{rev:08}.json",
                 Body=json.dumps(dict(s, version=rev)).encode(),
                 IfNoneMatch="*",
             )
@@ -158,8 +191,12 @@ def load(cid, version=None):
     if BUCKET:
         if not re_id(cid):
             abort(404)
-        keys = cloud_keys("cases/" + cid + "/")
-        key = f"cases/{cid}/{version:08}.json" if version else max(keys, default="")
+        keys = cloud_keys(case_prefix() + cid + "/")
+        key = (
+            f"{case_prefix()}{cid}/{version:08}.json"
+            if version
+            else max(keys, default="")
+        )
         if key not in keys:
             abort(404)
         return json.loads(storage().get_object(Bucket=BUCKET, Key=key)["Body"].read())
@@ -350,6 +387,13 @@ def numeric_value(field, raw, unit):
     )
     if not value.is_finite() or abs(value) > D("1e18") or (value < 0 and not signed):
         raise ValueError("Invalid amount for " + field)
+    if (
+        len(value.as_tuple().digits) > 15
+        and len(value.normalize().as_tuple().digits) > 15
+    ):
+        raise ValueError(
+            "More than 15 significant digits cannot be preserved in Excel for " + field
+        )
     if unit == "%" and value > 100:
         raise ValueError("Percentage exceeds 100 for " + field)
     if unit in ("shares", "days", "count") and value != value.to_integral_value():
@@ -373,6 +417,52 @@ def numeric_value(field, raw, unit):
     ):
         raise ValueError("Expected a positive value for " + field)
     return value
+
+
+def csv_input(row):
+    """Normalize only explicit financial units and unambiguous period labels."""
+    import table_reader
+
+    key = clean(row["field"], 120)
+    year = clean(row.get("fy", ""), 8)
+    if year:
+        match = re.fullmatch(r"(?:FY\s*)?(20[0-9]{2})", year, re.I)
+        if not match or " FY" in key:
+            raise ValueError("Supply a single four-digit fiscal end year.")
+        key += " FY" + match[1]
+    expected = field_unit(key)
+    raw = clean(row["value"])
+    given = clean(row.get("unit", ""), 32) or expected
+    evidence = clean(row["evidence"])
+    if not evidence:
+        raise ValueError("Evidence required for " + key)
+    if expected == "text":
+        if given.casefold() != "text":
+            raise ValueError("Expected text for " + key)
+        return key, field_value(key, raw, expected), expected, evidence
+    value = raw
+    if "," in raw or raw.startswith("(") or "−" in raw:
+        if not re.fullmatch(r"(?:\([\d,.]+\)|[−-]?[\d,.]+)", raw, re.ASCII):
+            raise ValueError("Invalid number for " + key)
+        value = format(table_reader.amount(raw), "f")
+    scales = {
+        "inr mn": D(1),
+        "inr million": D(1),
+        "inr cr": D(10),
+        "inr crore": D(10),
+        "inr lakh": D("0.1"),
+        "inr": D("0.000001"),
+    }
+    if given.casefold() != expected.casefold():
+        if expected not in ("INR Mn", "INR Cr") or given.casefold() not in scales:
+            raise ValueError("Expected " + expected + " for " + key)
+        # Validate the literal before arithmetic so exponents cannot expand.
+        numeric_value(key, value, expected)
+        value = format(
+            D(value) * scales[given.casefold()] / scales[expected.casefold()], "f"
+        )
+        evidence = clean(f"{raw} {given} converted to {expected} | {evidence}")
+    return key, field_value(key, value, expected), expected, evidence
 
 
 def ingest(s, name, body, metadata=None):
@@ -587,7 +677,29 @@ def ingest(s, name, body, metadata=None):
         observations = []
         scanned = []
         rows = csv.reader(io.StringIO(body.decode("utf-8-sig")), strict=True)
-        headers = [h.strip() for h in next(rows, [])]
+        aliases = {
+            "metric": "field",
+            "amount": "value",
+            "source": "evidence",
+            "fiscal_year": "fy",
+            "units": "unit",
+        }
+        headers = [h.strip().casefold().replace(" ", "_") for h in next(rows, [])]
+        headers = [aliases.get(h, h) for h in headers]
+        unknown = set(headers) - {
+            "field",
+            "value",
+            "evidence",
+            "unit",
+            "fy",
+            "requested_from",
+            "status",
+        }
+        if unknown:
+            raise ValueError(
+                "Map unsupported CSV columns before upload: "
+                + ", ".join(sorted(unknown))[:150]
+            )
         if not {"field", "value", "evidence"} <= set(headers) or len(
             set(headers)
         ) != len(headers):
@@ -600,14 +712,10 @@ def ingest(s, name, body, metadata=None):
                     f"Check the column count on row {i}. Limit 2,000 data rows."
                 )
             row = dict(zip(headers, cells))
-            k = clean(row["field"], 120)
-            unit = field_unit(k)
-            if row.get("unit", "").strip() and row["unit"].strip() != unit:
-                raise ValueError("Expected " + unit + " for " + k)
-            v = field_value(k, row["value"], unit)
-            excerpt = clean(row["evidence"])
-            if not excerpt:
-                raise ValueError("Evidence required for " + k)
+            try:
+                k, v, unit, excerpt = csv_input(row)
+            except ValueError as err:
+                raise ValueError(f"CSV row {i}: {err}") from err
             observations.append(observation(k, v, unit, key, i, excerpt))
         if not observations:
             raise ValueError("CSV contains no observations")
@@ -732,6 +840,14 @@ app.jinja_env.tests.update(
 def protect():
     g.team = TEAM or (not BUCKET and accounts.database().exists())
     g.role = "local"
+    g.hosted = bool(BUCKET)
+    if BUCKET and session.get("actor"):
+        if (
+            not os.environ.get("REVIEW_PASSWORD")
+            or not session.get("stamp")
+            or hosted_stamp(session["actor"])[1] != session["stamp"]
+        ):
+            session.clear()
     if g.team:
         g.role = "guest"
         if session.get("actor"):
@@ -791,7 +907,9 @@ def chunk(cid, job, index):
     buf = request.files["part"].read(1048577)
     if len(buf) > 1048576:
         abort(400)
-    storage().put_object(Bucket=BUCKET, Key=f"staging/{cid}/{job}/{index}", Body=buf)
+    storage().put_object(
+        Bucket=BUCKET, Key=f"staging/{session['actor']}/{cid}/{job}/{index}", Body=buf
+    )
     return "", 204
 
 
@@ -812,7 +930,9 @@ def queue(cid, job):
     ):
         abort(400)
     storage().put_object(
-        Bucket=BUCKET, Key="jobs/" + job, Body=b"Queued for processing"
+        Bucket=BUCKET,
+        Key=workspace(session["actor"]) + "jobs/" + job,
+        Body=b"Queued for processing",
     )
     metadata = {
         k: request.form.get(k, "")
@@ -824,6 +944,7 @@ def queue(cid, job):
             dict(
                 case=cid,
                 job=job,
+                actor=session["actor"],
                 name=name,
                 parts=count,
                 metadata=metadata,
@@ -838,29 +959,39 @@ def queue(cid, job):
 def job_status(job):
     if not BUCKET or not re_id(job):
         abort(404)
-    return (
-        storage().get_object(Bucket=BUCKET, Key="jobs/" + job)["Body"].read().decode()
-    )
+    client = storage()
+    try:
+        key = workspace(session["actor"]) + "jobs/" + job
+        return client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode()
+    except client.exceptions.NoSuchKey:
+        abort(404)
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    if BUCKET and not os.environ.get("REVIEW_PASSWORD"):
+        abort(503)
     if not g.team and not os.environ.get("REVIEW_PASSWORD"):
         return redirect("/")
     if request.method == "POST":
         password = request.form.get("password", "")
         name = (
             request.form.get("username", "").strip().lower()
-            if g.team
+            if g.team or BUCKET
             else "Demo reviewer"
         )
-        stamp = (
-            accounts.authenticate(name, password)
-            if g.team
-            else secrets.compare_digest(
+        if BUCKET:
+            expected, stamp = hosted_stamp(name)
+            if not secrets.compare_digest(
+                hashlib.sha256(password.encode()).hexdigest(), expected or "0" * 64
+            ):
+                stamp = None
+        elif g.team:
+            stamp = accounts.authenticate(name, password)
+        else:
+            stamp = secrets.compare_digest(
                 password.encode(), os.environ["REVIEW_PASSWORD"].encode()
             )
-        )
         if not stamp:
             return render_template("login.html", failed=True), 403
         session.clear()
@@ -878,7 +1009,7 @@ def logout():
 @app.get("/")
 def home():
     if BUCKET:
-        ids = {k.split("/")[1] for k in cloud_keys("cases/")}
+        ids = {k.split("/")[-2] for k in cloud_keys(case_prefix())}
         return render_template(
             "desk.html",
             cloud=bool(BUCKET),
@@ -920,6 +1051,64 @@ BLOCKING_STATUSES = {
     "Mismatch",
     "Identity mismatch",
 }
+
+
+def draft_coverage(state):
+    """Fixed checklist, including missing and disputed fields. No accuracy claim."""
+    from controls import discrepancies
+
+    facts = state["facts"]
+    held = set(state["conflicts"])
+    held.update(key for keys, _ in discrepancies(state) for key in keys)
+    years = [key[-4:] for key in set(facts) | held if re.search(r" FY20[0-9]{2}$", key)]
+    period = " FY" + max(years) if years else " (annual)"
+    groups = {
+        "Offer": [
+            "Issuer name",
+            "Issue type",
+            "Face value",
+            "Lower band",
+            "Upper band",
+            "Market lot",
+            "Pre issue shares",
+            "Post issue shares",
+            "Open date",
+            "Close date",
+            "Registrar",
+            "Lead managers",
+            "Promoters",
+        ],
+        "Annual figures": [
+            item + period
+            for item in (
+                "Revenue",
+                "PAT",
+                "EPS",
+                "Diluted EPS",
+                "Operating cash flow",
+                "Borrowings",
+                "Net worth",
+            )
+        ],
+        "Note": [
+            "Issuer profile",
+            "Industry",
+            "Strengths",
+            "Risks",
+            "Objects of issue",
+            "Promoter and board",
+        ],
+    }
+    for title, keys in groups.items():
+        missing = [k for k in keys if k not in facts and k not in held]
+        disputed = [k for k in keys if k in held]
+        yield (
+            title,
+            len(keys) - len(missing) - len(disputed),
+            len(keys),
+            missing,
+            disputed,
+        )
 
 
 def active_blocks(issues):
@@ -973,6 +1162,7 @@ def case(cid):
         "desk.html",
         s=s,
         selected=selected,
+        coverage=list(draft_coverage(s)),
         requests=list(evidence_list(s)),
         passages=passages,
         query=query,
