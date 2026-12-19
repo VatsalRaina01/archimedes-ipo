@@ -4,6 +4,14 @@
 
 Archimedes turns IPO filings into an Excel working, a draft investment committee note, an exception report and an audit trail. A reviewer can follow a number back to the source page, resolve conflicting evidence and see which calculations changed.
 
+## Start here for the prototype review
+
+- **With a reviewer account**, open the [AWS demo](https://qarg6kgzf5.execute-api.ap-south-1.amazonaws.com/) and sign in with the individual application login supplied privately. You do not need an AWS account.
+- **Without a reviewer account**, [run the same exercise locally](#run-locally). The sample documents are included. No sign-in or API key is needed.
+- **To see the workflow before setup**, open the narrated three-minute MP4 in the HackerEarth additional file. The same archive contains a revision 8 review pack.
+
+Choose **Start synthetic review exercise**. Select ₹240 and cite page 1 of the offer PDF. The market cap returns to ₹2,400 crore while group exposure remains ₹4 crore above the simulated limit. [Follow the review steps](#try-a-review-in-three-minutes).
+
 ![A fictional issuer with a group exposure exception and source-linked valuation](docs/overview.png)
 
 ## What a reviewer can verify
@@ -14,7 +22,7 @@ The current [regression replay](VALIDATION.md#final-submission-replay) matched 3
 
 ### Test a new dataset
 
-Use one issuer per case. Upload a UTF-8 CSV export with field, value and evidence columns. An optional unit and fiscal year make the basis explicit. This example uses alternative column names accepted by the same importer.
+Use one issuer per case. Include an optional `issuer` column to check each row against the case name. Without that column, verify the scope manually. Explicitly rejected or pending status values stop the import. Upload a UTF-8 CSV export with field, value and evidence columns. An optional unit and fiscal year make the basis explicit. This example uses alternative column names accepted by the same importer.
 
 ```csv
 Metric,Amount,Fiscal Year,Units,Source
@@ -28,22 +36,32 @@ The example should show INR 12,405 million in revenue, a loss of INR 12.05 milli
 
 ## Run locally
 
-Use **Python 3.11**. The default demo requires no API key, cloud account, OCR installation or model download.
+Use **Python 3.11** and open a terminal in the extracted folder containing `app.py`. Internet access is needed to install dependencies. The exercise runs locally without cloud services, an external AI model or OCR.
+
+If starting from GitHub, first run
 
 ```sh
 git clone https://github.com/VatsalRaina01/archimedes-ipo.git
 cd archimedes-ipo
-python -m venv .venv
 ```
 
-Activate the environment in PowerShell with `.\.venv\Scripts\Activate.ps1` or on macOS and Linux with `source .venv/bin/activate`. Then run
+**Windows PowerShell** with Python 3.11 on PATH
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
+
+**macOS or Linux**
 
 ```sh
-python -m pip install -r requirements.txt
-python app.py
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python app.py
 ```
 
-Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)**. The first launch processes three synthetic PDFs and one CSV. When starting from a ZIP, extract it and open the folder containing `app.py` before creating the environment.
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765). The first launch prepares a sample case. Choose the exercise below to create a separate case with conflicting prices. Stop the server with Ctrl+C. For the verification commands below, use the same virtual environment's Python executable in place of `python`.
 
 ## Try a review in three minutes
 
@@ -90,7 +108,7 @@ python verify_team.py
 python verify_general.py
 ```
 
-The smoke test checks the demo and a second issuer. The edge and team suites cover 66 tests. Run `python verify_general.py` for 13 more checks including 250 seeded cases. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
+The smoke test checks the demo and a second issuer. The three test suites cover **79 tests** across edge cases (56), team controls (10) and general validation (13). The general suite includes 250 seeded financial scenarios. The [validation guide](VALIDATION.md) includes reproducible checks for 93 selected figures across three real filings. This is a known-layout regression set. Unfamiliar layouts still need review.
 
 Run `python verify_layout.py ../Vikram.pdf ../JSW.pdf` to test the split-page and shared-heading examples. The [table tests](VALIDATION.md#adaptive-table-extraction-18-december-2026) cover 291 selected fields across fourteen filings. The guide separates first attempts from retests. The app never loads the reference file.
 

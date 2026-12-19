@@ -37,7 +37,7 @@ For example, the format for two accounts is `panel1:<digest>;panel2:<digest>`. U
 
 ## Verify the hosted URL
 
-1. Open the ReviewDesk URL from the stack Outputs in a private browser window. Confirm that it requests the password.
+1. Open the ReviewDesk URL from the stack Outputs in a private browser window. Confirm that it requests a username and password. Assign a separate application login to each reviewer through the organizer-approved private channel. Keep the owner login and AWS credentials out of the handoff.
 2. Sign in and select **Start synthetic review exercise**. Open Review and inspect the competing price and its source.
 3. Create a separate Mainboard case. Upload one public RHP up to 32 MiB. Wait for the worker, reload the case and open a source citation. This checks SQS, Lambda and S3 in your account.
 4. Download and open the working, note, exceptions and audit files. Reopen the case in a second signed-in session and confirm its latest revision is present. Share the URL after this check.
