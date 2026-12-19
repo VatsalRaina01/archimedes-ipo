@@ -38,7 +38,7 @@
 {% endif %}
 <div class="identity">
 <span class="initial">{{(session.actor or 'Local analyst')[:1]|upper}}</span>
-<div><b>{{session.actor or 'Local analyst'}}</b><span>{{g.role|title if g.team else ('Private demo workspace' if cloud else 'Local workspace')}}</span></div>
+<div><b>{{session.actor or 'Local analyst'}}</b><span>{{g.role|title if g.team else ('Private demo' if cloud else 'Local workspace')}}</span></div>
 {% if session.actor %}<form method="post" action="/logout"><input type="hidden" name="token" value="{{session.token}}"><button>Sign out</button></form>{% endif %}</div>
 </aside>
 <main>
@@ -88,7 +88,7 @@
 {% if current and can('align') %}<form class="line" action="/case/{{s.id}}/align" method="post">{{controls()}}<label>Reason for renaming<input required name="reason" maxlength="500"></label><button>Use issuer name from evidence</button></form>{% endif %}</section>
 {% endif %}
 {% if tab=='Overview' %}
-<section><details><summary>Draft coverage · {% for title,n,total,missing,held in coverage %}{{title}} {{n}}/{{total}}{{" · " if not loop.last}}{% endfor %}</summary>
+<section><details><summary>Draft coverage · {% for title,n,total,missing,held in coverage %}{{title}} {{n}}/{{total}}{% if held %} ({{held|length}} disputed){% endif %}{{" · " if not loop.last}}{% endfor %}</summary>
 <p>Counts show available inputs. Check the sources before relying on them. Some terms may be unpublished at the draft stage. Policy and exposure checks are separate.</p>
 {% for title,n,total,missing,held in coverage %}<article><b>{{title}} · {{n}}/{{total}}</b>
 {% if held %}<p>Disputed · {{held|join(' · ')}}</p>{% endif %}

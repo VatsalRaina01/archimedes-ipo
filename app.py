@@ -1078,7 +1078,7 @@ def draft_coverage(state):
             "Lead managers",
             "Promoters",
         ],
-        "Annual figures": [
+        ("Annual figures" + period if years else "Annual figures"): [
             item + period
             for item in (
                 "Revenue",
